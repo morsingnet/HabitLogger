@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import { Check, ChevronLeft, ChevronRight, Download, LogOut } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { isUnauthorizedError } from "@/lib/authUtils";
@@ -18,7 +18,7 @@ import {
   getShortDayName, 
   getDateNumber 
 } from "@/lib/utils";
-import type { Habit, HabitCompletion, DailyNotes, User } from "@shared/schema";
+import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit } from "@shared/schema";
 
 export default function HabitTracker() {
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -75,10 +75,10 @@ export default function HabitTracker() {
     enabled: isAuthenticated,
   });
 
-  // Update habit name mutation
+  // Update habit mutation
   const updateHabitMutation = useMutation({
-    mutationFn: async ({ id, name }: { id: number; name: string }) => {
-      const response = await apiRequest("PATCH", `/api/habits/${id}`, { name });
+    mutationFn: async ({ id, updates }: { id: number; updates: UpdateHabit }) => {
+      const response = await apiRequest("PATCH", `/api/habits/${id}`, updates);
       return response.json();
     },
     onSuccess: () => {
@@ -98,7 +98,65 @@ export default function HabitTracker() {
       }
       toast({
         title: "Error",
-        description: "Failed to update habit name",
+        description: "Failed to update habit",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Create habit mutation
+  const createHabitMutation = useMutation({
+    mutationFn: async ({ name, weeklyTarget }: { name: string; weeklyTarget: number }) => {
+      const response = await apiRequest("POST", "/api/habits", { name, weeklyTarget });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to create habit",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete habit mutation
+  const deleteHabitMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const response = await apiRequest("DELETE", `/api/habits/${id}`, {});
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to delete habit",
         variant: "destructive",
       });
     },
@@ -250,8 +308,25 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
   };
 
   const handleHabitNameChange = useCallback((habitId: number, name: string) => {
-    updateHabitMutation.mutate({ id: habitId, name });
+    updateHabitMutation.mutate({ id: habitId, updates: { name } });
   }, [updateHabitMutation]);
+
+  const handleWeeklyTargetChange = useCallback((habitId: number, weeklyTarget: number) => {
+    updateHabitMutation.mutate({ id: habitId, updates: { weeklyTarget } });
+  }, [updateHabitMutation]);
+
+  const handleAddHabit = () => {
+    const name = prompt("Enter habit name:");
+    if (name) {
+      createHabitMutation.mutate({ name, weeklyTarget: 7 });
+    }
+  };
+
+  const handleDeleteHabit = (habitId: number) => {
+    if (confirm("Are you sure you want to delete this habit?")) {
+      deleteHabitMutation.mutate(habitId);
+    }
+  };
 
   const handleToggleHabit = (habitId: number, date: string) => {
     const existingCompletion = completions.find(
@@ -283,9 +358,30 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
   };
 
   const calculateStats = () => {
-    const totalPossible = habits.length * 7;
+    const habitStats = habits.map(habit => {
+      const habitCompletions = completions.filter(c => c.habitId === habit.id && c.completed);
+      const completed = habitCompletions.length;
+      const target = habit.weeklyTarget || 7;
+      const percentage = target > 0 ? Math.round((completed / target) * 100) : 0;
+      return {
+        id: habit.id,
+        name: habit.name,
+        completed,
+        target,
+        percentage
+      };
+    });
+
     const totalCompleted = completions.filter(c => c.completed).length;
-    const completionRate = totalPossible > 0 ? Math.round((totalCompleted / totalPossible) * 100) : 0;
+    const totalTarget = habits.reduce((sum, habit) => sum + (habit.weeklyTarget || 7), 0);
+    const overallPercentage = totalTarget > 0 ? Math.round((totalCompleted / totalTarget) * 100) : 0;
+    
+    return {
+      habitStats,
+      totalCompleted,
+      totalTarget,
+      overallPercentage
+    };
     
     // Calculate streak (simplified - consecutive days with at least one habit completed)
     let streak = 0;
@@ -404,63 +500,130 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
           </CardContent>
         </Card>
 
+        {/* Weekly Summary */}
+        <Card className="mb-6">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold text-slate-900">Weekly Progress</h3>
+              <div className="text-sm text-slate-600">
+                {stats.totalCompleted}/{stats.totalTarget} completed ({stats.overallPercentage}%)
+              </div>
+            </div>
+            <div className="w-full bg-slate-200 rounded-full h-3">
+              <div 
+                className="bg-gradient-to-r from-emerald-500 to-green-600 h-3 rounded-full transition-all duration-300"
+                style={{ width: `${stats.overallPercentage}%` }}
+              />
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Habit Tracker Grid */}
         <Card className="overflow-hidden mb-8">
-          {/* Header Row */}
-          <div className="bg-slate-50 border-b border-slate-200">
-            <div className="grid grid-cols-8 gap-0">
-              <div className="p-4 font-medium text-slate-700 border-r border-slate-200">
-                Habits
-              </div>
-              {weekDates.map((date, index) => (
-                <div key={index} className="p-4 text-center border-r border-slate-200 last:border-r-0">
-                  <div className="font-medium text-slate-700 text-sm">
-                    {getShortDayName(date)}
-                  </div>
-                  <div className="text-xs text-slate-500 mt-1">
-                    {getDateNumber(date)}
-                  </div>
-                </div>
-              ))}
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold text-slate-900">Habit Tracker</h3>
+              <Button
+                onClick={handleAddHabit}
+                size="sm"
+                className="flex items-center space-x-2"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Habit</span>
+              </Button>
             </div>
-          </div>
+            
+            <div className="overflow-x-auto">
+              <div className="grid gap-2 min-w-[900px]" style={{ gridTemplateColumns: "2fr 80px repeat(7, 1fr) 120px" }}>
+                {/* Header Row */}
+                <div className="font-medium text-slate-700 text-sm p-2">Habit</div>
+                <div className="font-medium text-slate-700 text-sm text-center p-2">Target</div>
+                {weekDates.map((date) => (
+                  <div key={date} className="text-center p-2">
+                    <div className="text-xs text-slate-500 font-medium">
+                      {getShortDayName(date)}
+                    </div>
+                    <div className="text-sm font-semibold text-slate-700">
+                      {getDateNumber(date)}
+                    </div>
+                  </div>
+                ))}
+                <div className="font-medium text-slate-700 text-sm text-center p-2">Progress</div>
 
-          {/* Habit Rows */}
-          {habits.map((habit) => (
-            <div key={habit.id} className="border-b border-slate-200 last:border-b-0">
-              <div className="grid grid-cols-8 gap-0">
-                <div className="p-4 border-r border-slate-200 flex items-center">
-                  <Input
-                    value={habit.name}
-                    onChange={(e) => handleHabitNameChange(habit.id, e.target.value)}
-                    className="w-full bg-transparent border-none outline-none font-medium text-slate-900 hover:bg-slate-50 rounded px-2 py-1 transition-colors shadow-none focus-visible:ring-0"
-                  />
-                </div>
-                
-                {weekDates.map((date, dayIndex) => {
-                  const dateStr = formatDate(date);
-                  const isCompleted = isHabitCompleted(habit.id, dateStr);
-                  
+                {/* Habit Rows */}
+                {habits.map((habit) => {
+                  const habitStat = stats.habitStats.find(s => s.id === habit.id);
                   return (
-                    <div key={dayIndex} className="p-4 flex items-center justify-center border-r border-slate-200 last:border-r-0">
-                      <button
-                        onClick={() => handleToggleHabit(habit.id, dateStr)}
-                        className="cursor-pointer"
-                      >
-                        <div className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
-                          isCompleted 
-                            ? 'bg-emerald-500 hover:bg-emerald-600' 
-                            : 'border-2 border-slate-300 hover:border-indigo-600'
-                        }`}>
-                          {isCompleted && <Check className="text-white w-3 h-3" />}
+                    <div key={habit.id} className="contents">
+                      {/* Habit Name Cell */}
+                      <div className="flex items-center space-x-2 p-2 bg-slate-50 rounded">
+                        <Input
+                          value={habit.name}
+                          onChange={(e) => handleHabitNameChange(habit.id, e.target.value)}
+                          className="border-none shadow-none p-1 font-medium text-slate-800 bg-transparent focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-0 min-w-0"
+                          onKeyPress={(e) => {
+                            if (e.key === 'Enter') {
+                              e.currentTarget.blur();
+                            }
+                          }}
+                        />
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDeleteHabit(habit.id)}
+                          className="h-6 w-6 p-0 text-slate-400 hover:text-red-500"
+                        >
+                          <X className="w-3 h-3" />
+                        </Button>
+                      </div>
+
+                      {/* Weekly Target Cell */}
+                      <div className="flex justify-center p-2 bg-slate-50 rounded">
+                        <Input
+                          type="number"
+                          value={habit.weeklyTarget || 7}
+                          onChange={(e) => handleWeeklyTargetChange(habit.id, parseInt(e.target.value) || 7)}
+                          className="w-12 h-8 text-center text-sm border-slate-300 focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          min="1"
+                          max="7"
+                        />
+                      </div>
+
+                      {/* Day Checkboxes */}
+                      {weekDates.map((date) => {
+                        const dateStr = formatDate(date);
+                        const isCompleted = isHabitCompleted(habit.id, dateStr);
+                        return (
+                          <div key={date} className="flex justify-center p-2">
+                            <button
+                              onClick={() => handleToggleHabit(habit.id, dateStr)}
+                              className={`w-6 h-6 rounded border-2 flex items-center justify-center transition-all duration-200 hover:scale-110 ${
+                                isCompleted
+                                  ? 'bg-emerald-500 border-emerald-500 text-white'
+                                  : 'bg-white border-slate-300 hover:border-emerald-400'
+                              }`}
+                            >
+                              {isCompleted && <Check className="w-3 h-3" />}
+                            </button>
+                          </div>
+                        );
+                      })}
+
+                      {/* Progress Cell */}
+                      <div className="flex items-center justify-center space-x-2 p-2 bg-slate-50 rounded">
+                        <div className="text-sm font-medium text-slate-700">
+                          {habitStat?.completed || 0}/{habitStat?.target || 7}
                         </div>
-                      </button>
+                        <div className="text-xs text-slate-500">
+                          ({habitStat?.percentage || 0}%)
+                        </div>
+                      </div>
                     </div>
                   );
                 })}
               </div>
             </div>
-          ))}
+          </CardContent>
         </Card>
 
         {/* Daily Notes */}
@@ -497,31 +660,39 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
           </div>
         </div>
 
-        {/* Weekly Stats */}
+        {/* Habit Details */}
         <Card>
           <CardContent className="p-6">
-            <h3 className="text-lg font-semibold text-slate-900 mb-4">Weekly Summary</h3>
+            <h3 className="text-lg font-semibold text-slate-900 mb-4">Habit Details</h3>
             
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="text-center">
-                <div className="text-2xl font-bold text-emerald-500">
-                  {stats.totalCompleted}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {stats.habitStats.map((habitStat) => (
+                <div key={habitStat.id} className="bg-slate-50 rounded-lg p-4">
+                  <div className="font-medium text-slate-900 mb-2">{habitStat.name}</div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm text-slate-600">Progress</span>
+                    <span className="text-sm font-medium">
+                      {habitStat.completed}/{habitStat.target} ({habitStat.percentage}%)
+                    </span>
+                  </div>
+                  <div className="w-full bg-slate-200 rounded-full h-2">
+                    <div 
+                      className="bg-emerald-500 h-2 rounded-full transition-all duration-300"
+                      style={{ width: `${habitStat.percentage}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="text-sm text-slate-600">Habits Completed</div>
-              </div>
-              
+              ))}
+            </div>
+            
+            <div className="mt-6 pt-4 border-t border-slate-200">
               <div className="text-center">
-                <div className="text-2xl font-bold text-indigo-600">
-                  {stats.completionRate}%
+                <div className="text-2xl font-bold text-emerald-500 mb-1">
+                  {stats.overallPercentage}%
                 </div>
-                <div className="text-sm text-slate-600">Completion Rate</div>
-              </div>
-              
-              <div className="text-center">
-                <div className="text-2xl font-bold text-slate-900">
-                  {stats.streak}
+                <div className="text-sm text-slate-600">
+                  Overall Weekly Progress ({stats.totalCompleted}/{stats.totalTarget})
                 </div>
-                <div className="text-sm text-slate-600">Day Streak</div>
               </div>
             </div>
           </CardContent>

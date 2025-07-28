@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
-import { insertHabitSchema, insertHabitCompletionSchema, insertDailyNotesSchema } from "@shared/schema";
+import { insertHabitSchema, updateHabitSchema, insertHabitCompletionSchema, insertDailyNotesSchema } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -42,7 +42,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           await storage.createHabit({
             name: defaultHabits[i],
             userId: userId,
-            order: i
+            order: i,
+            weeklyTarget: 7
           });
         }
         
@@ -56,11 +57,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Update habit name
+  // Update habit
   app.patch("/api/habits/:id", isAuthenticated, async (req: any, res) => {
     try {
       const id = parseInt(req.params.id);
-      const updateData = insertHabitSchema.partial().parse(req.body);
+      const updateData = updateHabitSchema.parse(req.body);
       
       const updatedHabit = await storage.updateHabit(id, updateData);
       if (!updatedHabit) {
@@ -73,6 +74,51 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid request data", errors: error.errors });
       }
       res.status(500).json({ message: "Failed to update habit" });
+    }
+  });
+
+  // Add new habit
+  app.post("/api/habits", isAuthenticated, async (req: any, res) => {
+    try {
+      const { name, weeklyTarget = 7 } = req.body;
+      
+      if (!name || typeof name !== "string") {
+        return res.status(400).json({ message: "Name is required" });
+      }
+
+      const userId = req.user.claims.sub;
+      const existingHabits = await storage.getHabits(userId);
+      const order = existingHabits.length;
+
+      const habit = await storage.createHabit({
+        name,
+        userId,
+        order,
+        weeklyTarget,
+      });
+      
+      res.json(habit);
+    } catch (error) {
+      console.error("Error creating habit:", error);
+      res.status(500).json({ message: "Failed to create habit" });
+    }
+  });
+
+  // Delete habit
+  app.delete("/api/habits/:id", isAuthenticated, async (req: any, res) => {
+    try {
+      const habitId = parseInt(req.params.id);
+      const userId = req.user.claims.sub;
+      
+      const success = await storage.deleteHabit(habitId, userId);
+      if (!success) {
+        return res.status(404).json({ message: "Habit not found" });
+      }
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting habit:", error);
+      res.status(500).json({ message: "Failed to delete habit" });
     }
   });
 

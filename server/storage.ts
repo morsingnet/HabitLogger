@@ -26,7 +26,7 @@ export interface IStorage {
   getHabits(userId: string): Promise<Habit[]>;
   createHabit(habit: InsertHabit): Promise<Habit>;
   updateHabit(id: number, updates: Partial<InsertHabit>): Promise<Habit | undefined>;
-  deleteHabit(id: number): Promise<boolean>;
+  deleteHabit(id: number, userId: string): Promise<boolean>;
   
   // Habit completion operations
   getHabitCompletions(habitId: number, date: string): Promise<HabitCompletion | undefined>;
@@ -90,9 +90,12 @@ export class DatabaseStorage implements IStorage {
     return updatedHabit;
   }
 
-  async deleteHabit(id: number): Promise<boolean> {
-    const result = await db.delete(habits).where(eq(habits.id, id));
-    return (result.rowCount ?? 0) > 0;
+  async deleteHabit(id: number, userId: string): Promise<boolean> {
+    const result = await db
+      .delete(habits)
+      .where(and(eq(habits.id, id), eq(habits.userId, userId)))
+      .returning();
+    return result.length > 0;
   }
 
   // Habit completion operations

@@ -32,6 +32,7 @@ export const habits = pgTable("habits", {
   name: varchar("name", { length: 255 }).notNull(),
   userId: varchar("user_id").notNull(),
   order: integer("order").notNull().default(0),
+  weeklyTarget: integer("weekly_target").notNull().default(7),
 });
 
 export const habitCompletions = pgTable("habit_completions", {
@@ -59,6 +60,11 @@ export const insertHabitSchema = createInsertSchema(habits).omit({
   id: true,
 });
 
+export const updateHabitSchema = createInsertSchema(habits).omit({
+  id: true,
+  userId: true,
+}).partial();
+
 export const insertHabitCompletionSchema = createInsertSchema(habitCompletions).omit({
   id: true,
 });
@@ -68,6 +74,7 @@ export const insertDailyNotesSchema = createInsertSchema(dailyNotes).omit({
 });
 
 export type InsertHabit = z.infer<typeof insertHabitSchema>;
+export type UpdateHabit = z.infer<typeof updateHabitSchema>;
 export type Habit = typeof habits.$inferSelect;
 export type InsertHabitCompletion = z.infer<typeof insertHabitCompletionSchema>;
 export type HabitCompletion = typeof habitCompletions.$inferSelect;
