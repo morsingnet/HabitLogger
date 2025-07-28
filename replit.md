@@ -2,7 +2,7 @@
 
 ## Overview
 
-This is a full-stack habit tracking application built with React frontend and Express backend. The application allows users to track daily habits, mark completions, take daily notes, and view their progress in a weekly format. It uses TypeScript throughout the stack for type safety and includes a modern UI built with shadcn/ui components.
+This is a full-stack habit tracking application built with React frontend and Express backend. The application allows users to track daily habits, mark completions, take daily notes, and view their progress in a weekly format. It uses TypeScript throughout the stack for type safety, includes a modern UI built with shadcn/ui components, and features user authentication via Replit Auth with PostgreSQL database persistence.
 
 ## System Architecture
 
@@ -13,13 +13,15 @@ This is a full-stack habit tracking application built with React frontend and Ex
 - **State Management**: TanStack Query (React Query) for server state management
 - **UI Framework**: shadcn/ui components built on Radix UI primitives
 - **Styling**: Tailwind CSS with CSS variables for theming
+- **Authentication**: Replit Auth with useAuth hook
 
 ### Backend Architecture
 - **Runtime**: Node.js with Express.js framework
 - **Language**: TypeScript with ES modules
-- **Database**: PostgreSQL with Drizzle ORM
+- **Database**: PostgreSQL with Drizzle ORM (DatabaseStorage implementation)
 - **Database Provider**: Neon Database (serverless PostgreSQL)
-- **Session Management**: In-memory storage with PostgreSQL session store support
+- **Authentication**: Replit OpenID Connect with Passport.js
+- **Session Management**: PostgreSQL session store with connect-pg-simple
 
 ### Development Setup
 - **Package Manager**: npm with lockfile version 3
@@ -30,23 +32,34 @@ This is a full-stack habit tracking application built with React frontend and Ex
 ## Key Components
 
 ### Database Schema (`shared/schema.ts`)
-- **Users**: Basic user authentication (id, username, password)
+- **Sessions**: PostgreSQL session storage for Replit Auth (sid, sess, expire)
+- **Users**: Replit Auth user data (id, email, firstName, lastName, profileImageUrl, timestamps)
 - **Habits**: User habits with ordering support (id, name, userId, order)
 - **Habit Completions**: Daily completion tracking (id, habitId, date, completed)
 - **Daily Notes**: Date-specific notes (id, date, notes, userId)
 
 ### API Endpoints (`server/routes.ts`)
-- `GET /api/habits` - Fetch user habits
-- `PATCH /api/habits/:id` - Update habit name
-- `GET /api/habit-completions` - Fetch completions for date range
-- `POST /api/habit-completions` - Toggle habit completion
-- `GET /api/daily-notes` - Fetch notes for date range
-- `POST /api/daily-notes` - Update daily notes
+- **Authentication**:
+  - `GET /api/auth/user` - Get current authenticated user
+  - `GET /api/login` - Initiate Replit Auth login
+  - `GET /api/logout` - Logout and clear session
+  - `GET /api/callback` - OAuth callback handler
+- **Habits**: 
+  - `GET /api/habits` - Fetch user habits (auto-creates defaults for new users)
+  - `PATCH /api/habits/:id` - Update habit name
+- **Completions**:
+  - `GET /api/habit-completions` - Fetch completions for date range
+  - `POST /api/habit-completions` - Toggle habit completion
+- **Notes**:
+  - `GET /api/daily-notes` - Fetch notes for date range
+  - `POST /api/daily-notes` - Update daily notes
+- **Export**:
+  - `GET /api/export` - Export data for ChatGPT analysis
 
 ### Storage Layer (`server/storage.ts`)
 - **Interface**: IStorage defining all database operations
-- **Implementation**: MemStorage for development (in-memory storage)
-- **Future**: DrizzleStorage for production PostgreSQL integration
+- **Implementation**: DatabaseStorage using PostgreSQL with Drizzle ORM
+- **Authentication Support**: User upsert operations for Replit Auth integration
 
 ### Frontend Features
 - **Weekly View**: Habit tracking in 7-day grid format
@@ -104,10 +117,17 @@ The application uses optimistic updates for habit completions and implements pro
 - `NODE_ENV`: development/production mode
 - `REPL_ID`: Replit-specific identifier
 
-## Changelog
+## Recent Changes
 
-- July 02, 2025. Initial setup
+- **January 28, 2025**: Added PostgreSQL database integration with Replit Auth
+  - Migrated from in-memory storage to PostgreSQL with Drizzle ORM
+  - Implemented full user authentication system with Replit OpenID Connect
+  - Added user-specific data isolation (habits, completions, notes per user)
+  - Created landing page for unauthenticated users
+  - Added user profile display and logout functionality
+  - Configured PostgreSQL session storage for secure authentication
 
 ## User Preferences
 
-Preferred communication style: Simple, everyday language.
+- **Communication style**: Simple, everyday language
+- **Database**: PostgreSQL with per-user data isolation for security and scalability

@@ -1,11 +1,13 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import { Check, ChevronLeft, ChevronRight, Download } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, LogOut } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
+import { isUnauthorizedError } from "@/lib/authUtils";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { 
   formatDate, 
@@ -16,30 +18,47 @@ import {
   getShortDayName, 
   getDateNumber 
 } from "@/lib/utils";
-import type { Habit, HabitCompletion, DailyNotes } from "@shared/schema";
+import type { Habit, HabitCompletion, DailyNotes, User } from "@shared/schema";
 
 export default function HabitTracker() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const { toast } = useToast();
+  const { user, isAuthenticated, isLoading } = useAuth();
   
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      toast({
+        title: "Unauthorized",
+        description: "You are logged out. Logging in again...",
+        variant: "destructive",
+      });
+      setTimeout(() => {
+        window.location.href = "/api/login";
+      }, 500);
+      return;
+    }
+  }, [isAuthenticated, isLoading, toast]);
+
   const weekDates = getWeekDates(currentDate);
   const weekRange = getWeekRange(currentDate);
   
   // Fetch habits
   const { data: habits = [], isLoading: habitsLoading } = useQuery<Habit[]>({
     queryKey: ["/api/habits"],
+    enabled: isAuthenticated,
   });
 
   // Fetch habit completions for current week
   const { data: completions = [], isLoading: completionsLoading } = useQuery<HabitCompletion[]>({
-    queryKey: ["/api/habit-completions", weekRange.start, weekRange.end],
     queryKey: [`/api/habit-completions?startDate=${weekRange.start}&endDate=${weekRange.end}`],
+    enabled: isAuthenticated,
   });
 
   // Fetch daily notes for current week
   const { data: notes = [], isLoading: notesLoading } = useQuery<DailyNotes[]>({
-    queryKey: ["/api/daily-notes", weekRange.start, weekRange.end],
     queryKey: [`/api/daily-notes?startDate=${weekRange.start}&endDate=${weekRange.end}`],
+    enabled: isAuthenticated,
   });
 
   // Update habit name mutation
@@ -51,7 +70,18 @@ export default function HabitTracker() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
     },
-    onError: () => {
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
       toast({
         title: "Error",
         description: "Failed to update habit name",
@@ -265,13 +295,38 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
             </div>
             
             <div className="flex items-center space-x-4">
+              {user && (
+                <div className="flex items-center space-x-3">
+                  {(user as User).profileImageUrl && (
+                    <img 
+                      src={(user as User).profileImageUrl!} 
+                      alt="Profile" 
+                      className="w-8 h-8 rounded-full object-cover"
+                    />
+                  )}
+                  <span className="text-sm text-slate-600">
+                    {(user as User).firstName || (user as User).email}
+                  </span>
+                </div>
+              )}
+              
               <Button 
                 onClick={() => exportDataMutation.mutate()}
                 disabled={exportDataMutation.isPending}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-sm flex items-center space-x-2"
+                variant="outline"
+                className="text-sm flex items-center space-x-2"
               >
                 <Download className="w-4 h-4" />
                 <span>Export for ChatGPT</span>
+              </Button>
+              
+              <Button 
+                onClick={() => window.location.href = '/api/logout'}
+                variant="ghost"
+                size="sm"
+                className="text-slate-600 hover:text-slate-900"
+              >
+                <LogOut className="w-4 h-4" />
               </Button>
             </div>
           </div>

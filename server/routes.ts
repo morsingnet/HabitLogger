@@ -1,25 +1,63 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { setupAuth, isAuthenticated } from "./replitAuth";
 import { insertHabitSchema, insertHabitCompletionSchema, insertDailyNotesSchema } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Default user ID for this demo (in real app, would use authentication)
-  const DEFAULT_USER_ID = 1;
+  // Auth middleware
+  await setupAuth(app);
+
+  // Auth routes
+  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
 
   // Get habits for user
-  app.get("/api/habits", async (req, res) => {
+  app.get("/api/habits", isAuthenticated, async (req: any, res) => {
     try {
-      const habits = await storage.getHabits(DEFAULT_USER_ID);
+      const userId = req.user.claims.sub;
+      
+      // Get existing habits or create default ones
+      let habits = await storage.getHabits(userId);
+      if (habits.length === 0) {
+        // Create default habits for new user
+        const defaultHabits = [
+          "Morning Exercise",
+          "Read 30 Minutes", 
+          "Drink 8 Glasses Water",
+          "Meditate 10 Minutes",
+          "No Social Media"
+        ];
+        
+        for (let i = 0; i < defaultHabits.length; i++) {
+          await storage.createHabit({
+            name: defaultHabits[i],
+            userId: userId,
+            order: i
+          });
+        }
+        
+        habits = await storage.getHabits(userId);
+      }
+      
       res.json(habits);
     } catch (error) {
+      console.error("Error fetching habits:", error);
       res.status(500).json({ message: "Failed to fetch habits" });
     }
   });
 
   // Update habit name
-  app.patch("/api/habits/:id", async (req, res) => {
+  app.patch("/api/habits/:id", isAuthenticated, async (req: any, res) => {
     try {
       const id = parseInt(req.params.id);
       const updateData = insertHabitSchema.partial().parse(req.body);
@@ -39,15 +77,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get habit completions for a week
-  app.get("/api/habit-completions", async (req, res) => {
+  app.get("/api/habit-completions", isAuthenticated, async (req: any, res) => {
     try {
       const { startDate, endDate } = req.query;
+      const userId = req.user.claims.sub;
       
       if (!startDate || !endDate) {
         return res.status(400).json({ message: "startDate and endDate are required" });
       }
       
-      const habits = await storage.getHabits(DEFAULT_USER_ID);
+      const habits = await storage.getHabits(userId);
       const habitIds = habits.map(h => h.id);
       
       const completions = await storage.getHabitCompletionsForWeek(
@@ -58,12 +97,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.json(completions);
     } catch (error) {
+      console.error("Error fetching habit completions:", error);
       res.status(500).json({ message: "Failed to fetch habit completions" });
     }
   });
 
   // Toggle habit completion
-  app.post("/api/habit-completions", async (req, res) => {
+  app.post("/api/habit-completions", isAuthenticated, async (req: any, res) => {
     try {
       const completionData = insertHabitCompletionSchema.parse(req.body);
       const completion = await storage.upsertHabitCompletion(completionData);
@@ -72,37 +112,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: "Invalid request data", errors: error.errors });
       }
+      console.error("Error saving habit completion:", error);
       res.status(500).json({ message: "Failed to save habit completion" });
     }
   });
 
   // Get daily notes for a week
-  app.get("/api/daily-notes", async (req, res) => {
+  app.get("/api/daily-notes", isAuthenticated, async (req: any, res) => {
     try {
       const { startDate, endDate } = req.query;
+      const userId = req.user.claims.sub;
       
       if (!startDate || !endDate) {
         return res.status(400).json({ message: "startDate and endDate are required" });
       }
       
       const notes = await storage.getDailyNotesForWeek(
-        DEFAULT_USER_ID,
+        userId,
         startDate as string,
         endDate as string
       );
       
       res.json(notes);
     } catch (error) {
+      console.error("Error fetching daily notes:", error);
       res.status(500).json({ message: "Failed to fetch daily notes" });
     }
   });
 
   // Save daily notes
-  app.post("/api/daily-notes", async (req, res) => {
+  app.post("/api/daily-notes", isAuthenticated, async (req: any, res) => {
     try {
+      const userId = req.user.claims.sub;
       const notesData = insertDailyNotesSchema.parse({
         ...req.body,
-        userId: DEFAULT_USER_ID
+        userId: userId
       });
       
       const notes = await storage.upsertDailyNotes(notesData);
@@ -111,20 +155,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: "Invalid request data", errors: error.errors });
       }
+      console.error("Error saving daily notes:", error);
       res.status(500).json({ message: "Failed to save daily notes" });
     }
   });
 
   // Export data for ChatGPT
-  app.get("/api/export", async (req, res) => {
+  app.get("/api/export", isAuthenticated, async (req: any, res) => {
     try {
       const { startDate, endDate } = req.query;
+      const userId = req.user.claims.sub;
       
       if (!startDate || !endDate) {
         return res.status(400).json({ message: "startDate and endDate are required" });
       }
       
-      const habits = await storage.getHabits(DEFAULT_USER_ID);
+      const habits = await storage.getHabits(userId);
       const habitIds = habits.map(h => h.id);
       
       const completions = await storage.getHabitCompletionsForWeek(
@@ -134,7 +180,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       );
       
       const notes = await storage.getDailyNotesForWeek(
-        DEFAULT_USER_ID,
+        userId,
         startDate as string,
         endDate as string
       );
@@ -168,6 +214,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.json(exportData);
     } catch (error) {
+      console.error("Error exporting data:", error);
       res.status(500).json({ message: "Failed to export data" });
     }
   });
