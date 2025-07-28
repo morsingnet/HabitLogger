@@ -51,13 +51,27 @@ export default function HabitTracker() {
 
   // Fetch habit completions for current week
   const { data: completions = [], isLoading: completionsLoading } = useQuery<HabitCompletion[]>({
-    queryKey: [`/api/habit-completions?startDate=${weekRange.start}&endDate=${weekRange.end}`],
+    queryKey: ["/api/habit-completions", weekRange.start, weekRange.end],
+    queryFn: async () => {
+      const response = await fetch(`/api/habit-completions?startDate=${weekRange.start}&endDate=${weekRange.end}`, {
+        credentials: "include",
+      });
+      if (!response.ok) throw new Error("Failed to fetch completions");
+      return response.json();
+    },
     enabled: isAuthenticated,
   });
 
   // Fetch daily notes for current week
   const { data: notes = [], isLoading: notesLoading } = useQuery<DailyNotes[]>({
-    queryKey: [`/api/daily-notes?startDate=${weekRange.start}&endDate=${weekRange.end}`],
+    queryKey: ["/api/daily-notes", weekRange.start, weekRange.end],
+    queryFn: async () => {
+      const response = await fetch(`/api/daily-notes?startDate=${weekRange.start}&endDate=${weekRange.end}`, {
+        credentials: "include",
+      });
+      if (!response.ok) throw new Error("Failed to fetch notes");
+      return response.json();
+    },
     enabled: isAuthenticated,
   });
 
@@ -100,15 +114,42 @@ export default function HabitTracker() {
       });
       return response.json();
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/habit-completions", weekRange.start, weekRange.end] });
+    onMutate: async ({ habitId, date, completed }) => {
+      // Cancel outgoing refetches
+      await queryClient.cancelQueries({ queryKey: ["/api/habit-completions", weekRange.start, weekRange.end] });
+      
+      // Snapshot the previous value
+      const previousCompletions = queryClient.getQueryData(["/api/habit-completions", weekRange.start, weekRange.end]);
+      
+      // Optimistically update to the new value
+      queryClient.setQueryData(["/api/habit-completions", weekRange.start, weekRange.end], (old: HabitCompletion[] = []) => {
+        const existingIndex = old.findIndex(c => c.habitId === habitId && c.date === date);
+        if (existingIndex >= 0) {
+          // Update existing completion
+          const updated = [...old];
+          updated[existingIndex] = { ...updated[existingIndex], completed };
+          return updated;
+        } else {
+          // Add new completion
+          return [...old, { id: Date.now(), habitId, date, completed }];
+        }
+      });
+      
+      return { previousCompletions };
     },
-    onError: () => {
+    onError: (err, variables, context) => {
+      // If the mutation fails, use the context returned from onMutate to roll back
+      if (context?.previousCompletions) {
+        queryClient.setQueryData(["/api/habit-completions", weekRange.start, weekRange.end], context.previousCompletions);
+      }
       toast({
         title: "Error",
         description: "Failed to update habit completion",
         variant: "destructive",
       });
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habit-completions", weekRange.start, weekRange.end] });
     },
   });
 
