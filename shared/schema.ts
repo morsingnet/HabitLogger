@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, text, serial, integer, boolean, date, varchar, timestamp, index, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, date, varchar, timestamp, index, jsonb, unique } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -39,14 +39,18 @@ export const habitCompletions = pgTable("habit_completions", {
   habitId: integer("habit_id").notNull(),
   date: date("date").notNull(),
   completed: boolean("completed").notNull().default(false),
-});
+}, (table) => ({
+  habitDateUnique: unique("habit_date_unique").on(table.habitId, table.date),
+}));
 
 export const dailyNotes = pgTable("daily_notes", {
   id: serial("id").primaryKey(),
   date: date("date").notNull(),
   notes: text("notes").default(""),
   userId: varchar("user_id").notNull(),
-});
+}, (table) => ({
+  userDateUnique: unique("user_date_unique").on(table.userId, table.date),
+}));
 
 export type UpsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
