@@ -119,13 +119,21 @@ The application uses optimistic updates for habit completions and implements pro
 
 ## Recent Changes
 
+- **January 29, 2025**: Added quarterly goals and pod timer functionality
+  - Implemented quarterly goals system with database schema and API routes
+  - Added quarterly goals UI section showing current quarter (2025-Q1) with editable text area
+  - Built pod timer system that divides 60 minutes evenly among pod members
+  - Added timer controls (start, pause, stop) with member selection dropdown
+  - Sample quarterly goals data added for test users (Alice, Bob, Charlie)
+  - Timer automatically calculates time per member based on pod size
+
 - **January 28, 2025**: Implemented multi-user pod system
   - Added pod-based architecture supporting up to 5 users per pod
   - Created pods, podMembers, and updated habits/dailyNotes schemas
   - Migrated existing single-user data to pod-based structure
   - Updated storage layer and API routes for multi-user support
   - Each user gets automatic default pod creation on first login
-  - Preparing tab-based UI for user switching within pods
+  - Changed from tabs to dropdowns for better pod/user selection UX
 
 ## User Preferences
 

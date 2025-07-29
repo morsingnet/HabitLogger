@@ -156,7 +156,7 @@ export default function HabitTracker() {
       return response.json();
     },
     enabled: isAuthenticated && !!selectedPodId,
-    refetchInterval: timerSession?.status === 'running' ? 1000 : false, // Refresh every second when running
+    refetchInterval: 1000, // Always refresh every second to update timer
   });
 
   // Auto-select first pod and current user as default member
