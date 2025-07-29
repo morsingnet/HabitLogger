@@ -550,16 +550,19 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
             </div>
             
             {podMembers.length > 0 && (
-              <div className="flex-1">
-                <Tabs value={selectedMemberId} onValueChange={setSelectedMemberId}>
-                  <TabsList className={`grid w-full grid-cols-${Math.min(podMembers.length, 5)}`}>
-                    {podMembers.map((member) => (
-                      <TabsTrigger key={member.id} value={member.id} className="text-xs">
-                        {member.userId === user?.id ? "You" : member.displayName || `User ${member.id.slice(-4)}`}
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                </Tabs>
+              <div className="flex items-center space-x-2">
+                <span className="text-sm font-medium text-slate-700">User:</span>
+                <select 
+                  value={selectedMemberId} 
+                  onChange={(e) => setSelectedMemberId(e.target.value)}
+                  className="text-sm bg-white border border-slate-300 rounded px-2 py-1"
+                >
+                  {podMembers.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.userId === user?.id ? "You" : member.displayName || `User ${member.id.slice(-4)}`}
+                    </option>
+                  ))}
+                </select>
               </div>
             )}
           </div>
