@@ -789,11 +789,6 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                       {podMembers.length > 0 && (
                         <>
                           {Math.floor(60 / podMembers.length)} min per person
-                          {timerSession?.currentMemberId && (
-                            <div className="text-xs mt-1">
-                              Current: {podMembers.find(m => m.id === timerSession.currentMemberId)?.displayName}
-                            </div>
-                          )}
                         </>
                       )}
                     </div>
