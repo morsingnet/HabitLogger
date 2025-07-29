@@ -32,7 +32,7 @@ function getCurrentQuarter(): string {
 function formatTime(seconds: number): string {
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
-  return `${mins}:${secs.toString().padStart(2, '0')}`;
+  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 }
 
 export default function HabitTracker() {
@@ -156,10 +156,7 @@ export default function HabitTracker() {
       return response.json();
     },
     enabled: isAuthenticated && !!selectedPodId,
-    refetchInterval: (data) => {
-      // Only poll when timer is running, reduce server load when stopped/paused
-      return data?.status === 'running' ? 1000 : false;
-    },
+    refetchInterval: 1000, // Always poll every second to show live countdown
   });
 
   // Auto-select first pod and current user as default member
