@@ -327,6 +327,31 @@ export class DatabaseStorage implements IStorage {
       .where(eq(podTimerSessions.podId, podId))
       .orderBy(podTimerSessions.createdAt)
       .limit(1);
+    
+    // Calculate real-time remaining seconds if timer is running
+    if (session && session.status === 'running' && session.startedAt) {
+      const now = new Date();
+      const elapsedSeconds = Math.floor((now.getTime() - session.startedAt.getTime()) / 1000);
+      const totalTimeSeconds = session.timePerMemberMinutes * 60;
+      const remainingSeconds = Math.max(0, totalTimeSeconds - elapsedSeconds);
+      
+      // If time is up, automatically stop the timer
+      if (remainingSeconds === 0) {
+        await this.updatePodTimerSession(podId, {
+          status: 'stopped',
+          remainingSeconds: 0,
+        });
+        return { ...session, status: 'stopped', remainingSeconds: 0 };
+      }
+      
+      // Update remaining seconds in database for accuracy
+      await this.updatePodTimerSession(podId, {
+        remainingSeconds,
+      });
+      
+      return { ...session, remainingSeconds };
+    }
+    
     return session;
   }
 

@@ -412,13 +412,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Create or update timer session
       let timerSession = await storage.getPodTimerSession(podId);
+      const startTime = new Date();
+      const initialSeconds = timePerMember * 60;
+      
       if (timerSession) {
         timerSession = await storage.updatePodTimerSession(podId, {
           currentMemberId: memberId,
           timePerMemberMinutes: timePerMember,
-          remainingSeconds: timePerMember * 60,
+          remainingSeconds: initialSeconds,
           status: 'running',
-          startedAt: new Date(),
+          startedAt: startTime,
         });
       } else {
         timerSession = await storage.createPodTimerSession({
@@ -426,9 +429,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           currentMemberId: memberId,
           totalDurationMinutes: 60,
           timePerMemberMinutes: timePerMember,
-          remainingSeconds: timePerMember * 60,
+          remainingSeconds: initialSeconds,
           status: 'running',
-          startedAt: new Date(),
+          startedAt: startTime,
         });
       }
       
@@ -450,8 +453,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Access denied" });
       }
       
+      // Get current timer to calculate remaining time
+      const currentTimer = await storage.getPodTimerSession(podId);
+      let remainingSeconds = 0;
+      
+      if (currentTimer && currentTimer.status === 'running' && currentTimer.startedAt) {
+        const now = new Date();
+        const elapsedSeconds = Math.floor((now.getTime() - currentTimer.startedAt.getTime()) / 1000);
+        const totalTimeSeconds = currentTimer.timePerMemberMinutes * 60;
+        remainingSeconds = Math.max(0, totalTimeSeconds - elapsedSeconds);
+      }
+      
       const timerSession = await storage.updatePodTimerSession(podId, {
         status: 'paused',
+        remainingSeconds,
       });
       
       res.json(timerSession);
