@@ -1,12 +1,19 @@
 import {
   users,
+  pods,
+  podMembers,
   habits,
   habitCompletions,
   dailyNotes,
   type User,
   type UpsertUser,
+  type Pod,
+  type InsertPod,
+  type PodMember,
+  type InsertPodMember,
   type Habit,
   type InsertHabit,
+  type UpdateHabit,
   type HabitCompletion,
   type InsertHabitCompletion,
   type DailyNotes,
@@ -22,11 +29,18 @@ export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   upsertUser(user: UpsertUser): Promise<User>;
   
+  // Pod operations
+  getUserPods(userId: string): Promise<Pod[]>;
+  createPod(pod: InsertPod): Promise<Pod>;
+  getPodMembers(podId: string): Promise<(PodMember & { user: User })[]>;
+  addPodMember(member: InsertPodMember): Promise<PodMember>;
+  getCurrentPodMember(userId: string, podId: string): Promise<PodMember | undefined>;
+  
   // Habit operations
-  getHabits(userId: string): Promise<Habit[]>;
+  getHabits(podMemberId: string): Promise<Habit[]>;
   createHabit(habit: InsertHabit): Promise<Habit>;
-  updateHabit(id: number, updates: Partial<InsertHabit>): Promise<Habit | undefined>;
-  deleteHabit(id: number, userId: string): Promise<boolean>;
+  updateHabit(id: number, updates: UpdateHabit): Promise<Habit | undefined>;
+  deleteHabit(id: number, podMemberId: string): Promise<boolean>;
   
   // Habit completion operations
   getHabitCompletions(habitId: number, date: string): Promise<HabitCompletion | undefined>;
@@ -34,8 +48,8 @@ export interface IStorage {
   upsertHabitCompletion(completion: InsertHabitCompletion): Promise<HabitCompletion>;
   
   // Daily notes operations
-  getDailyNotes(userId: string, date: string): Promise<DailyNotes | undefined>;
-  getDailyNotesForWeek(userId: string, startDate: string, endDate: string): Promise<DailyNotes[]>;
+  getDailyNotes(podMemberId: string, date: string): Promise<DailyNotes | undefined>;
+  getDailyNotesForWeek(podMemberId: string, startDate: string, endDate: string): Promise<DailyNotes[]>;
   upsertDailyNotes(notes: InsertDailyNotes): Promise<DailyNotes>;
 }
 
@@ -60,28 +74,117 @@ export class DatabaseStorage implements IStorage {
         },
       })
       .returning();
+
+    // Auto-create a default pod for new users
+    await this.ensureUserHasDefaultPod(user.id);
+    
     return user;
   }
 
+  private async ensureUserHasDefaultPod(userId: string): Promise<void> {
+    // Check if user already has a pod
+    const existingPods = await db
+      .select()
+      .from(pods)
+      .where(eq(pods.ownerId, userId))
+      .limit(1);
+
+    if (existingPods.length === 0) {
+      // Create default pod
+      const [newPod] = await db
+        .insert(pods)
+        .values({
+          name: "My Habits",
+          ownerId: userId,
+        })
+        .returning();
+
+      // Add user as first member
+      const user = await this.getUser(userId);
+      await db
+        .insert(podMembers)
+        .values({
+          podId: newPod.id,
+          userId: userId,
+          displayName: user?.firstName || user?.email || "Me",
+        });
+    }
+  }
+
+  // Pod operations
+  async getUserPods(userId: string): Promise<Pod[]> {
+    const results = await db
+      .select({ 
+        id: pods.id,
+        name: pods.name,
+        ownerId: pods.ownerId,
+        createdAt: pods.createdAt,
+        updatedAt: pods.updatedAt
+      })
+      .from(pods)
+      .innerJoin(podMembers, eq(podMembers.podId, pods.id))
+      .where(eq(podMembers.userId, userId));
+    return results;
+  }
+
+  async createPod(pod: InsertPod): Promise<Pod> {
+    const [newPod] = await db.insert(pods).values(pod).returning();
+    return newPod;
+  }
+
+  async getPodMembers(podId: string): Promise<(PodMember & { user: User })[]> {
+    const results = await db
+      .select({
+        id: podMembers.id,
+        podId: podMembers.podId,
+        userId: podMembers.userId,
+        displayName: podMembers.displayName,
+        joinedAt: podMembers.joinedAt,
+        user: {
+          id: users.id,
+          email: users.email,
+          firstName: users.firstName,
+          lastName: users.lastName,
+          profileImageUrl: users.profileImageUrl,
+          createdAt: users.createdAt,
+          updatedAt: users.updatedAt,
+        }
+      })
+      .from(podMembers)
+      .innerJoin(users, eq(users.id, podMembers.userId))
+      .where(eq(podMembers.podId, podId));
+    return results;
+  }
+
+  async addPodMember(member: InsertPodMember): Promise<PodMember> {
+    const [newMember] = await db.insert(podMembers).values(member).returning();
+    return newMember;
+  }
+
+  async getCurrentPodMember(userId: string, podId: string): Promise<PodMember | undefined> {
+    const [member] = await db
+      .select()
+      .from(podMembers)
+      .where(and(eq(podMembers.userId, userId), eq(podMembers.podId, podId)));
+    return member;
+  }
+
   // Habit operations
-  async getHabits(userId: string): Promise<Habit[]> {
-    const userHabits = await db
+  async getHabits(podMemberId: string): Promise<Habit[]> {
+    const results = await db
       .select()
       .from(habits)
-      .where(eq(habits.userId, userId))
-      .orderBy(habits.order);
-    return userHabits;
+      .where(eq(habits.podMemberId, podMemberId))
+      .orderBy(habits.order, habits.id);
+    return results;
   }
 
   async createHabit(habit: InsertHabit): Promise<Habit> {
-    const [newHabit] = await db
-      .insert(habits)
-      .values(habit)
-      .returning();
+    const [newHabit] = await db.insert(habits).values(habit).returning();
     return newHabit;
   }
 
-  async updateHabit(id: number, updates: Partial<InsertHabit>): Promise<Habit | undefined> {
+  async updateHabit(id: number, updates: UpdateHabit): Promise<Habit | undefined> {
     const [updatedHabit] = await db
       .update(habits)
       .set(updates)
@@ -90,10 +193,10 @@ export class DatabaseStorage implements IStorage {
     return updatedHabit;
   }
 
-  async deleteHabit(id: number, userId: string): Promise<boolean> {
+  async deleteHabit(id: number, podMemberId: string): Promise<boolean> {
     const result = await db
       .delete(habits)
-      .where(and(eq(habits.id, id), eq(habits.userId, userId)))
+      .where(and(eq(habits.id, id), eq(habits.podMemberId, podMemberId)))
       .returning();
     return result.length > 0;
   }
@@ -103,15 +206,14 @@ export class DatabaseStorage implements IStorage {
     const [completion] = await db
       .select()
       .from(habitCompletions)
-      .where(and(
-        eq(habitCompletions.habitId, habitId),
-        eq(habitCompletions.date, date)
-      ));
+      .where(and(eq(habitCompletions.habitId, habitId), eq(habitCompletions.date, date)));
     return completion;
   }
 
   async getHabitCompletionsForWeek(habitIds: number[], startDate: string, endDate: string): Promise<HabitCompletion[]> {
-    const completions = await db
+    if (habitIds.length === 0) return [];
+    
+    const results = await db
       .select()
       .from(habitCompletions)
       .where(
@@ -121,11 +223,11 @@ export class DatabaseStorage implements IStorage {
           lte(habitCompletions.date, endDate)
         )
       );
-    return completions;
+    return results;
   }
 
   async upsertHabitCompletion(completion: InsertHabitCompletion): Promise<HabitCompletion> {
-    const [upsertedCompletion] = await db
+    const [result] = await db
       .insert(habitCompletions)
       .values(completion)
       .onConflictDoUpdate({
@@ -135,47 +237,44 @@ export class DatabaseStorage implements IStorage {
         },
       })
       .returning();
-    return upsertedCompletion;
+    return result;
   }
 
   // Daily notes operations
-  async getDailyNotes(userId: string, date: string): Promise<DailyNotes | undefined> {
-    const [note] = await db
+  async getDailyNotes(podMemberId: string, date: string): Promise<DailyNotes | undefined> {
+    const [notes] = await db
       .select()
       .from(dailyNotes)
-      .where(and(
-        eq(dailyNotes.userId, userId),
-        eq(dailyNotes.date, date)
-      ));
-    return note;
+      .where(and(eq(dailyNotes.podMemberId, podMemberId), eq(dailyNotes.date, date)));
+    return notes;
   }
 
-  async getDailyNotesForWeek(userId: string, startDate: string, endDate: string): Promise<DailyNotes[]> {
-    const notes = await db
+  async getDailyNotesForWeek(podMemberId: string, startDate: string, endDate: string): Promise<DailyNotes[]> {
+    const results = await db
       .select()
       .from(dailyNotes)
       .where(
         and(
-          eq(dailyNotes.userId, userId),
+          eq(dailyNotes.podMemberId, podMemberId),
           gte(dailyNotes.date, startDate),
           lte(dailyNotes.date, endDate)
         )
       );
-    return notes;
+    return results;
   }
 
   async upsertDailyNotes(notes: InsertDailyNotes): Promise<DailyNotes> {
-    const [upsertedNotes] = await db
+    const [result] = await db
       .insert(dailyNotes)
       .values(notes)
       .onConflictDoUpdate({
-        target: [dailyNotes.userId, dailyNotes.date],
+        target: [dailyNotes.podMemberId, dailyNotes.date],
         set: {
           notes: notes.notes,
         },
       })
       .returning();
-    return upsertedNotes;
+    return result;
   }
 }
 

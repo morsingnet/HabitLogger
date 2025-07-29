@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
-import { insertHabitSchema, updateHabitSchema, insertHabitCompletionSchema, insertDailyNotesSchema } from "@shared/schema";
+import { insertHabitSchema, updateHabitSchema, insertHabitCompletionSchema, insertDailyNotesSchema, insertPodSchema, insertPodMemberSchema } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -21,15 +21,56 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get habits for user
-  app.get("/api/habits", isAuthenticated, async (req: any, res) => {
+  // Get user's pods
+  app.get("/api/pods", isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;
+      const pods = await storage.getUserPods(userId);
+      res.json(pods);
+    } catch (error) {
+      console.error("Error fetching pods:", error);
+      res.status(500).json({ message: "Failed to fetch pods" });
+    }
+  });
+
+  // Get pod members
+  app.get("/api/pods/:podId/members", isAuthenticated, async (req: any, res) => {
+    try {
+      const podId = req.params.podId;
+      const userId = req.user.claims.sub;
       
-      // Get existing habits or create default ones
-      let habits = await storage.getHabits(userId);
+      // Verify user is member of this pod
+      const member = await storage.getCurrentPodMember(userId, podId);
+      if (!member) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const members = await storage.getPodMembers(podId);
+      res.json(members);
+    } catch (error) {
+      console.error("Error fetching pod members:", error);
+      res.status(500).json({ message: "Failed to fetch pod members" });
+    }
+  });
+
+  // Get habits for a pod member
+  app.get("/api/pods/:podId/members/:memberId/habits", isAuthenticated, async (req: any, res) => {
+    try {
+      const podId = req.params.podId;
+      const memberId = req.params.memberId;
+      const userId = req.user.claims.sub;
+      
+      // Verify user is member of this pod
+      const userMember = await storage.getCurrentPodMember(userId, podId);
+      if (!userMember) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      // Get habits for the specified pod member
+      let habits = await storage.getHabits(memberId);
+      
+      // If no habits exist for this member, create default ones
       if (habits.length === 0) {
-        // Create default habits for new user
         const defaultHabits = [
           "Morning Exercise",
           "Read 30 Minutes", 
@@ -41,19 +82,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
         for (let i = 0; i < defaultHabits.length; i++) {
           await storage.createHabit({
             name: defaultHabits[i],
-            userId: userId,
+            podMemberId: memberId,
             order: i,
             weeklyTarget: 7
           });
         }
         
-        habits = await storage.getHabits(userId);
+        habits = await storage.getHabits(memberId);
       }
       
       res.json(habits);
     } catch (error) {
       console.error("Error fetching habits:", error);
       res.status(500).json({ message: "Failed to fetch habits" });
+    }
+  });
+
+  // Create new habit
+  app.post("/api/pods/:podId/members/:memberId/habits", isAuthenticated, async (req: any, res) => {
+    try {
+      const podId = req.params.podId;
+      const memberId = req.params.memberId;
+      const userId = req.user.claims.sub;
+      
+      // Verify user is member of this pod and can modify this member's habits
+      const userMember = await storage.getCurrentPodMember(userId, podId);
+      if (!userMember || userMember.id !== memberId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const habitData = insertHabitSchema.parse({
+        ...req.body,
+        podMemberId: memberId
+      });
+      
+      const newHabit = await storage.createHabit(habitData);
+      res.json(newHabit);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      console.error("Error creating habit:", error);
+      res.status(500).json({ message: "Failed to create habit" });
     }
   });
 
@@ -73,46 +143,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: "Invalid request data", errors: error.errors });
       }
+      console.error("Error updating habit:", error);
       res.status(500).json({ message: "Failed to update habit" });
-    }
-  });
-
-  // Add new habit
-  app.post("/api/habits", isAuthenticated, async (req: any, res) => {
-    try {
-      const { name, weeklyTarget = 7 } = req.body;
-      
-      if (!name || typeof name !== "string") {
-        return res.status(400).json({ message: "Name is required" });
-      }
-
-      const userId = req.user.claims.sub;
-      const existingHabits = await storage.getHabits(userId);
-      const order = existingHabits.length;
-
-      const habit = await storage.createHabit({
-        name,
-        userId,
-        order,
-        weeklyTarget,
-      });
-      
-      res.json(habit);
-    } catch (error) {
-      console.error("Error creating habit:", error);
-      res.status(500).json({ message: "Failed to create habit" });
     }
   });
 
   // Delete habit
   app.delete("/api/habits/:id", isAuthenticated, async (req: any, res) => {
     try {
-      const habitId = parseInt(req.params.id);
+      const id = parseInt(req.params.id);
       const userId = req.user.claims.sub;
       
-      const success = await storage.deleteHabit(habitId, userId);
-      if (!success) {
-        return res.status(404).json({ message: "Habit not found" });
+      // Get user's pod member IDs to verify ownership
+      const pods = await storage.getUserPods(userId);
+      const userMemberIds: string[] = [];
+      
+      for (const pod of pods) {
+        const member = await storage.getCurrentPodMember(userId, pod.id);
+        if (member) {
+          userMemberIds.push(member.id);
+        }
+      }
+      
+      // Try to delete with each possible pod member ID
+      let deleted = false;
+      for (const memberId of userMemberIds) {
+        if (await storage.deleteHabit(id, memberId)) {
+          deleted = true;
+          break;
+        }
+      }
+      
+      if (!deleted) {
+        return res.status(404).json({ message: "Habit not found or access denied" });
       }
       
       res.json({ success: true });
@@ -123,16 +186,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get habit completions for a week
-  app.get("/api/habit-completions", isAuthenticated, async (req: any, res) => {
+  app.get("/api/pods/:podId/members/:memberId/habit-completions", isAuthenticated, async (req: any, res) => {
     try {
-      const { startDate, endDate } = req.query;
+      const podId = req.params.podId;
+      const memberId = req.params.memberId;
       const userId = req.user.claims.sub;
+      const { startDate, endDate } = req.query;
+      
+      // Verify user is member of this pod
+      const userMember = await storage.getCurrentPodMember(userId, podId);
+      if (!userMember) {
+        return res.status(403).json({ message: "Access denied" });
+      }
       
       if (!startDate || !endDate) {
         return res.status(400).json({ message: "startDate and endDate are required" });
       }
       
-      const habits = await storage.getHabits(userId);
+      // Get habits for this pod member
+      const habits = await storage.getHabits(memberId);
       const habitIds = habits.map(h => h.id);
       
       const completions = await storage.getHabitCompletionsForWeek(
@@ -158,24 +230,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: "Invalid request data", errors: error.errors });
       }
-      console.error("Error saving habit completion:", error);
-      res.status(500).json({ message: "Failed to save habit completion" });
+      console.error("Error toggling habit completion:", error);
+      res.status(500).json({ message: "Failed to toggle habit completion" });
     }
   });
 
   // Get daily notes for a week
-  app.get("/api/daily-notes", isAuthenticated, async (req: any, res) => {
+  app.get("/api/pods/:podId/members/:memberId/daily-notes", isAuthenticated, async (req: any, res) => {
     try {
-      const { startDate, endDate } = req.query;
+      const podId = req.params.podId;
+      const memberId = req.params.memberId;
       const userId = req.user.claims.sub;
+      const { startDate, endDate } = req.query;
+      
+      // Verify user is member of this pod
+      const userMember = await storage.getCurrentPodMember(userId, podId);
+      if (!userMember) {
+        return res.status(403).json({ message: "Access denied" });
+      }
       
       if (!startDate || !endDate) {
         return res.status(400).json({ message: "startDate and endDate are required" });
       }
       
       const notes = await storage.getDailyNotesForWeek(
-        userId,
-        startDate as string,
+        memberId,
+        startDate as string, 
         endDate as string
       );
       
@@ -186,75 +266,70 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Save daily notes
+  // Update daily notes
   app.post("/api/daily-notes", isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
-      const notesData = insertDailyNotesSchema.parse({
-        ...req.body,
-        userId: userId
-      });
-      
+      const notesData = insertDailyNotesSchema.parse(req.body);
       const notes = await storage.upsertDailyNotes(notesData);
       res.json(notes);
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: "Invalid request data", errors: error.errors });
       }
-      console.error("Error saving daily notes:", error);
-      res.status(500).json({ message: "Failed to save daily notes" });
+      console.error("Error updating daily notes:", error);
+      res.status(500).json({ message: "Failed to update daily notes" });
     }
   });
 
-  // Export data for ChatGPT
+  // Export data for ChatGPT analysis
   app.get("/api/export", isAuthenticated, async (req: any, res) => {
     try {
-      const { startDate, endDate } = req.query;
       const userId = req.user.claims.sub;
+      const { startDate, endDate, podId, memberId } = req.query;
       
-      if (!startDate || !endDate) {
-        return res.status(400).json({ message: "startDate and endDate are required" });
+      if (!startDate || !endDate || !podId || !memberId) {
+        return res.status(400).json({ message: "startDate, endDate, podId, and memberId are required" });
       }
       
-      const habits = await storage.getHabits(userId);
+      // Verify user is member of this pod
+      const userMember = await storage.getCurrentPodMember(userId, podId as string);
+      if (!userMember) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      // Get habits and completions
+      const habits = await storage.getHabits(memberId as string);
       const habitIds = habits.map(h => h.id);
-      
       const completions = await storage.getHabitCompletionsForWeek(
-        habitIds,
-        startDate as string,
+        habitIds, 
+        startDate as string, 
         endDate as string
       );
-      
       const notes = await storage.getDailyNotesForWeek(
-        userId,
-        startDate as string,
+        memberId as string,
+        startDate as string, 
         endDate as string
       );
       
-      // Create export data structure
+      // Calculate summary statistics
+      const totalCompletions = completions.filter(c => c.completed).length;
+      const totalTarget = habits.reduce((sum, habit) => sum + (habit.weeklyTarget || 7), 0);
+      const overallCompletionRate = totalTarget > 0 ? Math.round((totalCompletions / totalTarget) * 100) : 0;
+      
       const exportData = {
-        week: `${startDate} to ${endDate}`,
-        habits: habits.map(habit => {
-          const habitCompletions = completions.filter(c => c.habitId === habit.id);
-          const completedDays = habitCompletions.filter(c => c.completed).length;
-          const totalDays = 7;
-          
-          return {
-            name: habit.name,
-            completedDays,
-            totalDays,
-            completionRate: Math.round((completedDays / totalDays) * 100)
-          };
-        }),
-        dailyNotes: notes.map(note => ({
-          date: note.date,
-          notes: note.notes
+        dateRange: { start: startDate, end: endDate },
+        habits: habits.map(habit => ({
+          name: habit.name,
+          weeklyTarget: habit.weeklyTarget,
+          completions: completions.filter(c => c.habitId === habit.id && c.completed).length
         })),
+        completions,
+        dailyNotes: notes,
         summary: {
           totalHabits: habits.length,
-          totalCompletions: completions.filter(c => c.completed).length,
-          totalPossible: habits.length * 7,
-          overallCompletionRate: Math.round((completions.filter(c => c.completed).length / (habits.length * 7)) * 100)
+          totalCompletions,
+          totalTarget,
+          overallCompletionRate
         }
       };
       

@@ -27,10 +27,40 @@ export const users = pgTable("users", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+export type UpsertUser = typeof users.$inferInsert;
+export type User = typeof users.$inferSelect;
+
+// Pods table - groups of up to 5 users
+export const pods = pgTable("pods", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name").notNull(),
+  ownerId: varchar("owner_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export type InsertPod = typeof pods.$inferInsert;
+export type Pod = typeof pods.$inferSelect;
+
+// Pod members table - many-to-many relationship between users and pods
+export const podMembers = pgTable("pod_members", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  podId: varchar("pod_id").notNull().references(() => pods.id, { onDelete: 'cascade' }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: 'cascade' }),
+  displayName: varchar("display_name").notNull(), // Custom name for this user in this pod
+  joinedAt: timestamp("joined_at").defaultNow(),
+}, (table) => [
+  index("pod_members_pod_id_idx").on(table.podId),
+  index("pod_members_user_id_idx").on(table.userId),
+]);
+
+export type InsertPodMember = typeof podMembers.$inferInsert;
+export type PodMember = typeof podMembers.$inferSelect;
+
 export const habits = pgTable("habits", {
   id: serial("id").primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
-  userId: varchar("user_id").notNull(),
+  podMemberId: varchar("pod_member_id").notNull().references(() => podMembers.id, { onDelete: 'cascade' }),
   order: integer("order").notNull().default(0),
   weeklyTarget: integer("weekly_target").notNull().default(7),
 });
@@ -48,13 +78,21 @@ export const dailyNotes = pgTable("daily_notes", {
   id: serial("id").primaryKey(),
   date: date("date").notNull(),
   notes: text("notes").default(""),
-  userId: varchar("user_id").notNull(),
+  podMemberId: varchar("pod_member_id").notNull().references(() => podMembers.id, { onDelete: 'cascade' }),
 }, (table) => ({
-  userDateUnique: unique("user_date_unique").on(table.userId, table.date),
+  podMemberDateUnique: unique("pod_member_date_unique").on(table.podMemberId, table.date),
 }));
 
-export type UpsertUser = typeof users.$inferInsert;
-export type User = typeof users.$inferSelect;
+export const insertPodSchema = createInsertSchema(pods).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertPodMemberSchema = createInsertSchema(podMembers).omit({
+  id: true,
+  joinedAt: true,
+});
 
 export const insertHabitSchema = createInsertSchema(habits).omit({
   id: true,
@@ -62,7 +100,7 @@ export const insertHabitSchema = createInsertSchema(habits).omit({
 
 export const updateHabitSchema = createInsertSchema(habits).omit({
   id: true,
-  userId: true,
+  podMemberId: true,
 }).partial();
 
 export const insertHabitCompletionSchema = createInsertSchema(habitCompletions).omit({
@@ -73,6 +111,8 @@ export const insertDailyNotesSchema = createInsertSchema(dailyNotes).omit({
   id: true,
 });
 
+export type InsertPod = z.infer<typeof insertPodSchema>;
+export type InsertPodMember = z.infer<typeof insertPodMemberSchema>;
 export type InsertHabit = z.infer<typeof insertHabitSchema>;
 export type UpdateHabit = z.infer<typeof updateHabitSchema>;
 export type Habit = typeof habits.$inferSelect;

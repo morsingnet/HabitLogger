@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { isUnauthorizedError } from "@/lib/authUtils";
@@ -18,10 +19,12 @@ import {
   getShortDayName, 
   getDateNumber 
 } from "@/lib/utils";
-import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit } from "@shared/schema";
+import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit, Pod, PodMember } from "@shared/schema";
 
 export default function HabitTracker() {
   const [currentDate, setCurrentDate] = useState(new Date());
+  const [selectedPodId, setSelectedPodId] = useState<string>("");
+  const [selectedMemberId, setSelectedMemberId] = useState<string>("");
   const { toast } = useToast();
   const { user, isAuthenticated, isLoading } = useAuth();
   

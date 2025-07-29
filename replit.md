@@ -119,13 +119,13 @@ The application uses optimistic updates for habit completions and implements pro
 
 ## Recent Changes
 
-- **January 28, 2025**: Added PostgreSQL database integration with Replit Auth
-  - Migrated from in-memory storage to PostgreSQL with Drizzle ORM
-  - Implemented full user authentication system with Replit OpenID Connect
-  - Added user-specific data isolation (habits, completions, notes per user)
-  - Created landing page for unauthenticated users
-  - Added user profile display and logout functionality
-  - Configured PostgreSQL session storage for secure authentication
+- **January 28, 2025**: Implemented multi-user pod system
+  - Added pod-based architecture supporting up to 5 users per pod
+  - Created pods, podMembers, and updated habits/dailyNotes schemas
+  - Migrated existing single-user data to pod-based structure
+  - Updated storage layer and API routes for multi-user support
+  - Each user gets automatic default pod creation on first login
+  - Preparing tab-based UI for user switching within pods
 
 ## User Preferences
 
