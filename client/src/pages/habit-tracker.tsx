@@ -158,7 +158,7 @@ export default function HabitTracker() {
     enabled: isAuthenticated && !!selectedPodId,
     refetchInterval: (data) => {
       // Only poll when timer is running, reduce server load when stopped/paused
-      return data?.status === 'running' ? 1000 : 5000;
+      return data?.status === 'running' ? 1000 : false;
     },
   });
 
@@ -445,12 +445,13 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
 
   // Timer mutations
   const startTimerMutation = useMutation({
-    mutationFn: async (memberId: string) => {
-      const response = await apiRequest("POST", `/api/pods/${selectedPodId}/timer/start`, { memberId });
+    mutationFn: async () => {
+      const response = await apiRequest("POST", `/api/pods/${selectedPodId}/timer/start`, {});
       return response.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "timer"] });
+      toast({ title: "Timer started successfully" });
     },
     onError: (error) => {
       if (isUnauthorizedError(error)) {
@@ -802,18 +803,15 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                     
                     <div className="flex items-center space-x-2">
                       {(!timerSession || timerSession.status === 'stopped') && (
-                        <select
-                          onChange={(e) => startTimerMutation.mutate(e.target.value)}
-                          className="text-xs border border-slate-300 rounded px-2 py-1"
+                        <Button
+                          size="sm"
+                          onClick={() => startTimerMutation.mutate()}
                           disabled={startTimerMutation.isPending}
+                          className="flex items-center space-x-1"
                         >
-                          <option value="">Start for...</option>
-                          {podMembers.map(member => (
-                            <option key={member.id} value={member.id}>
-                              {member.displayName}
-                            </option>
-                          ))}
-                        </select>
+                          <Play className="w-3 h-3" />
+                          <span>Start Timer</span>
+                        </Button>
                       )}
                       
                       {timerSession?.status === 'running' && (
@@ -842,7 +840,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => startTimerMutation.mutate(timerSession.currentMemberId!)}
+                            onClick={() => startTimerMutation.mutate()}
                             disabled={startTimerMutation.isPending}
                           >
                             <Play className="w-3 h-3" />

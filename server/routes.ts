@@ -397,7 +397,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/pods/:podId/timer/start", isAuthenticated, async (req: any, res) => {
     try {
       const podId = req.params.podId;
-      const { memberId } = req.body;
       const userId = req.user.claims.sub;
       
       // Verify user is member of this pod
@@ -421,7 +420,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           : timePerMember * 60;
           
         timerSession = await storage.updatePodTimerSession(podId, {
-          currentMemberId: memberId,
+          currentMemberId: userMember.id, // Use current user as default
           timePerMemberMinutes: timePerMember,
           remainingSeconds,
           status: 'running',
@@ -430,7 +429,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       } else {
         timerSession = await storage.createPodTimerSession({
           podId,
-          currentMemberId: memberId,
+          currentMemberId: userMember.id, // Use current user as default
           totalDurationMinutes: 60,
           timePerMemberMinutes: timePerMember,
           remainingSeconds: timePerMember * 60,
