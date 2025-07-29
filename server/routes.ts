@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
-import { insertHabitSchema, updateHabitSchema, insertHabitCompletionSchema, insertDailyNotesSchema, insertPodSchema, insertPodMemberSchema } from "@shared/schema";
+import { insertHabitSchema, updateHabitSchema, insertHabitCompletionSchema, insertDailyNotesSchema, insertPodSchema, insertPodMemberSchema, insertQuarterlyGoalsSchema, insertPodTimerSessionSchema } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -337,6 +337,150 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error exporting data:", error);
       res.status(500).json({ message: "Failed to export data" });
+    }
+  });
+
+  // Quarterly goals routes
+  app.get("/api/pods/:podId/members/:memberId/goals/:quarter", isAuthenticated, async (req: any, res) => {
+    try {
+      const { podId, memberId, quarter } = req.params;
+      const userId = req.user.claims.sub;
+      
+      // Verify user is member of this pod
+      const userMember = await storage.getCurrentPodMember(userId, podId);
+      if (!userMember) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const goals = await storage.getQuarterlyGoals(memberId, quarter);
+      res.json(goals || { goals: "" });
+    } catch (error) {
+      console.error("Error fetching quarterly goals:", error);
+      res.status(500).json({ message: "Failed to fetch quarterly goals" });
+    }
+  });
+
+  app.post("/api/quarterly-goals", isAuthenticated, async (req: any, res) => {
+    try {
+      const goalsData = insertQuarterlyGoalsSchema.parse(req.body);
+      const goals = await storage.upsertQuarterlyGoals(goalsData);
+      res.json(goals);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      console.error("Error updating quarterly goals:", error);
+      res.status(500).json({ message: "Failed to update quarterly goals" });
+    }
+  });
+
+  // Pod timer routes
+  app.get("/api/pods/:podId/timer", isAuthenticated, async (req: any, res) => {
+    try {
+      const podId = req.params.podId;
+      const userId = req.user.claims.sub;
+      
+      // Verify user is member of this pod
+      const userMember = await storage.getCurrentPodMember(userId, podId);
+      if (!userMember) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const timerSession = await storage.getPodTimerSession(podId);
+      res.json(timerSession);
+    } catch (error) {
+      console.error("Error fetching pod timer:", error);
+      res.status(500).json({ message: "Failed to fetch pod timer" });
+    }
+  });
+
+  app.post("/api/pods/:podId/timer/start", isAuthenticated, async (req: any, res) => {
+    try {
+      const podId = req.params.podId;
+      const { memberId } = req.body;
+      const userId = req.user.claims.sub;
+      
+      // Verify user is member of this pod
+      const userMember = await storage.getCurrentPodMember(userId, podId);
+      if (!userMember) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      // Get pod members to calculate time per member
+      const podMembers = await storage.getPodMembers(podId);
+      const timePerMember = Math.floor(60 / podMembers.length); // 60 minutes divided by number of members
+      
+      // Create or update timer session
+      let timerSession = await storage.getPodTimerSession(podId);
+      if (timerSession) {
+        timerSession = await storage.updatePodTimerSession(podId, {
+          currentMemberId: memberId,
+          timePerMemberMinutes: timePerMember,
+          remainingSeconds: timePerMember * 60,
+          status: 'running',
+          startedAt: new Date(),
+        });
+      } else {
+        timerSession = await storage.createPodTimerSession({
+          podId,
+          currentMemberId: memberId,
+          totalDurationMinutes: 60,
+          timePerMemberMinutes: timePerMember,
+          remainingSeconds: timePerMember * 60,
+          status: 'running',
+          startedAt: new Date(),
+        });
+      }
+      
+      res.json(timerSession);
+    } catch (error) {
+      console.error("Error starting pod timer:", error);
+      res.status(500).json({ message: "Failed to start pod timer" });
+    }
+  });
+
+  app.post("/api/pods/:podId/timer/pause", isAuthenticated, async (req: any, res) => {
+    try {
+      const podId = req.params.podId;
+      const userId = req.user.claims.sub;
+      
+      // Verify user is member of this pod
+      const userMember = await storage.getCurrentPodMember(userId, podId);
+      if (!userMember) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const timerSession = await storage.updatePodTimerSession(podId, {
+        status: 'paused',
+      });
+      
+      res.json(timerSession);
+    } catch (error) {
+      console.error("Error pausing pod timer:", error);
+      res.status(500).json({ message: "Failed to pause pod timer" });
+    }
+  });
+
+  app.post("/api/pods/:podId/timer/stop", isAuthenticated, async (req: any, res) => {
+    try {
+      const podId = req.params.podId;
+      const userId = req.user.claims.sub;
+      
+      // Verify user is member of this pod
+      const userMember = await storage.getCurrentPodMember(userId, podId);
+      if (!userMember) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const timerSession = await storage.updatePodTimerSession(podId, {
+        status: 'stopped',
+        remainingSeconds: 0,
+      });
+      
+      res.json(timerSession);
+    } catch (error) {
+      console.error("Error stopping pod timer:", error);
+      res.status(500).json({ message: "Failed to stop pod timer" });
     }
   });
 

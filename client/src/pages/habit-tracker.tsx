@@ -5,7 +5,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users, Target, Clock, Play, Pause, Square } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { isUnauthorizedError } from "@/lib/authUtils";
@@ -19,7 +19,21 @@ import {
   getShortDayName, 
   getDateNumber 
 } from "@/lib/utils";
-import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit, Pod, PodMember } from "@shared/schema";
+import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit, Pod, PodMember, QuarterlyGoals, PodTimerSession } from "@shared/schema";
+
+function getCurrentQuarter(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1; // getMonth() is 0-indexed
+  const quarter = Math.ceil(month / 3);
+  return `${year}-Q${quarter}`;
+}
+
+function formatTime(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
 
 export default function HabitTracker() {
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -110,6 +124,39 @@ export default function HabitTracker() {
       return response.json();
     },
     enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId,
+  });
+
+  // Fetch quarterly goals for the selected member
+  const currentQuarter = getCurrentQuarter();
+  const { data: quarterlyGoals } = useQuery<QuarterlyGoals>({
+    queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "goals", currentQuarter],
+    queryFn: async () => {
+      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/goals/${currentQuarter}`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId,
+  });
+
+  // Fetch pod timer session
+  const { data: timerSession } = useQuery<PodTimerSession>({
+    queryKey: ["/api/pods", selectedPodId, "timer"],
+    queryFn: async () => {
+      const response = await fetch(`/api/pods/${selectedPodId}/timer`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        if (response.status === 404) return null; // No timer session yet
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId,
+    refetchInterval: timerSession?.status === 'running' ? 1000 : false, // Refresh every second when running
   });
 
   // Auto-select first pod and current user as default member
@@ -356,6 +403,128 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
     },
   });
 
+  // Update quarterly goals mutation
+  const updateGoalsMutation = useMutation({
+    mutationFn: async (goals: string) => {
+      const response = await apiRequest("POST", "/api/quarterly-goals", {
+        podMemberId: selectedMemberId,
+        quarter: currentQuarter,
+        goals,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "goals", currentQuarter] });
+      toast({
+        title: "Success",
+        description: "Quarterly goals updated successfully",
+      });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to update quarterly goals",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Timer mutations
+  const startTimerMutation = useMutation({
+    mutationFn: async (memberId: string) => {
+      const response = await apiRequest("POST", `/api/pods/${selectedPodId}/timer/start`, { memberId });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "timer"] });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized", 
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to start timer",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const pauseTimerMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", `/api/pods/${selectedPodId}/timer/pause`, {});
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "timer"] });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to pause timer",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const stopTimerMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", `/api/pods/${selectedPodId}/timer/stop`, {});
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "timer"] });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to stop timer",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handlePreviousWeek = () => {
     const newDate = new Date(currentDate);
     newDate.setDate(newDate.getDate() - 7);
@@ -568,6 +737,128 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
           </div>
         </div>
       </div>
+
+      {/* Quarterly Goals and Timer Section */}
+      {selectedMemberId && (
+        <div className="bg-gradient-to-r from-indigo-50 to-blue-50 border-b border-slate-200">
+          <div className="max-w-6xl mx-auto px-4 py-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Quarterly Goals */}
+              <Card className="bg-white/80 backdrop-blur-sm">
+                <CardContent className="p-4">
+                  <div className="flex items-center space-x-2 mb-3">
+                    <Target className="w-5 h-5 text-indigo-600" />
+                    <h3 className="font-semibold text-slate-900">
+                      {currentQuarter} Goals - {podMembers.find(m => m.id === selectedMemberId)?.displayName}
+                    </h3>
+                  </div>
+                  <Textarea
+                    value={quarterlyGoals?.goals || ''}
+                    onChange={(e) => updateGoalsMutation.mutate(e.target.value)}
+                    placeholder="Enter your quarterly goals and aspirations..."
+                    className="min-h-20 text-sm"
+                    disabled={updateGoalsMutation.isPending}
+                  />
+                  {updateGoalsMutation.isPending && (
+                    <div className="text-xs text-slate-500 mt-1">Saving...</div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Pod Timer */}
+              <Card className="bg-white/80 backdrop-blur-sm">
+                <CardContent className="p-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center space-x-2">
+                      <Clock className="w-5 h-5 text-orange-600" />
+                      <h3 className="font-semibold text-slate-900">Pod Timer</h3>
+                    </div>
+                    {timerSession && (
+                      <div className="text-lg font-mono font-bold text-slate-900">
+                        {formatTime(timerSession.remainingSeconds)}
+                      </div>
+                    )}
+                  </div>
+                  
+                  <div className="flex items-center justify-between">
+                    <div className="text-sm text-slate-600">
+                      {podMembers.length > 0 && (
+                        <>
+                          {Math.floor(60 / podMembers.length)} min per person
+                          {timerSession?.currentMemberId && (
+                            <div className="text-xs mt-1">
+                              Current: {podMembers.find(m => m.id === timerSession.currentMemberId)?.displayName}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                    
+                    <div className="flex items-center space-x-2">
+                      {(!timerSession || timerSession.status === 'stopped') && (
+                        <select
+                          onChange={(e) => startTimerMutation.mutate(e.target.value)}
+                          className="text-xs border border-slate-300 rounded px-2 py-1"
+                          disabled={startTimerMutation.isPending}
+                        >
+                          <option value="">Start for...</option>
+                          {podMembers.map(member => (
+                            <option key={member.id} value={member.id}>
+                              {member.displayName}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      
+                      {timerSession?.status === 'running' && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => pauseTimerMutation.mutate()}
+                            disabled={pauseTimerMutation.isPending}
+                          >
+                            <Pause className="w-3 h-3" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => stopTimerMutation.mutate()}
+                            disabled={stopTimerMutation.isPending}
+                          >
+                            <Square className="w-3 h-3" />
+                          </Button>
+                        </>
+                      )}
+                      
+                      {timerSession?.status === 'paused' && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => startTimerMutation.mutate(timerSession.currentMemberId!)}
+                            disabled={startTimerMutation.isPending}
+                          >
+                            <Play className="w-3 h-3" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => stopTimerMutation.mutate()}
+                            disabled={stopTimerMutation.isPending}
+                          >
+                            <Square className="w-3 h-3" />
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        </div>
+      )}
 
       <main className="max-w-6xl mx-auto px-4 py-8">
         {/* Week Navigation */}

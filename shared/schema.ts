@@ -83,6 +83,30 @@ export const dailyNotes = pgTable("daily_notes", {
   podMemberDateUnique: unique("pod_member_date_unique").on(table.podMemberId, table.date),
 }));
 
+export const quarterlyGoals = pgTable("quarterly_goals", {
+  id: serial("id").primaryKey(),
+  podMemberId: varchar("pod_member_id").notNull().references(() => podMembers.id, { onDelete: 'cascade' }),
+  quarter: varchar("quarter", { length: 7 }).notNull(), // Format: "2025-Q1"
+  goals: text("goals").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => ({
+  memberQuarterUnique: unique("member_quarter_unique").on(table.podMemberId, table.quarter),
+}));
+
+export const podTimerSessions = pgTable("pod_timer_sessions", {
+  id: serial("id").primaryKey(),
+  podId: varchar("pod_id").notNull().references(() => pods.id, { onDelete: 'cascade' }),
+  currentMemberId: varchar("current_member_id").references(() => podMembers.id, { onDelete: 'set null' }),
+  totalDurationMinutes: integer("total_duration_minutes").notNull().default(60),
+  timePerMemberMinutes: integer("time_per_member_minutes").notNull(),
+  remainingSeconds: integer("remaining_seconds").notNull().default(0),
+  status: varchar("status", { length: 20 }).notNull().default('stopped'), // 'running', 'paused', 'stopped'
+  startedAt: timestamp("started_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 export const insertPodSchema = createInsertSchema(pods).omit({
   id: true,
   createdAt: true,
@@ -111,6 +135,18 @@ export const insertDailyNotesSchema = createInsertSchema(dailyNotes).omit({
   id: true,
 });
 
+export const insertQuarterlyGoalsSchema = createInsertSchema(quarterlyGoals).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertPodTimerSessionSchema = createInsertSchema(podTimerSessions).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 export type InsertPod = z.infer<typeof insertPodSchema>;
 export type InsertPodMember = z.infer<typeof insertPodMemberSchema>;
 export type InsertHabit = z.infer<typeof insertHabitSchema>;
@@ -120,3 +156,7 @@ export type InsertHabitCompletion = z.infer<typeof insertHabitCompletionSchema>;
 export type HabitCompletion = typeof habitCompletions.$inferSelect;
 export type InsertDailyNotes = z.infer<typeof insertDailyNotesSchema>;
 export type DailyNotes = typeof dailyNotes.$inferSelect;
+export type InsertQuarterlyGoals = z.infer<typeof insertQuarterlyGoalsSchema>;
+export type QuarterlyGoals = typeof quarterlyGoals.$inferSelect;
+export type InsertPodTimerSession = z.infer<typeof insertPodTimerSessionSchema>;
+export type PodTimerSession = typeof podTimerSessions.$inferSelect;

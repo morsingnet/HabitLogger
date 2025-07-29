@@ -5,6 +5,8 @@ import {
   habits,
   habitCompletions,
   dailyNotes,
+  quarterlyGoals,
+  podTimerSessions,
   type User,
   type UpsertUser,
   type Pod,
@@ -17,7 +19,11 @@ import {
   type HabitCompletion,
   type InsertHabitCompletion,
   type DailyNotes,
-  type InsertDailyNotes
+  type InsertDailyNotes,
+  type QuarterlyGoals,
+  type InsertQuarterlyGoals,
+  type PodTimerSession,
+  type InsertPodTimerSession
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, gte, lte, inArray } from "drizzle-orm";
@@ -51,6 +57,15 @@ export interface IStorage {
   getDailyNotes(podMemberId: string, date: string): Promise<DailyNotes | undefined>;
   getDailyNotesForWeek(podMemberId: string, startDate: string, endDate: string): Promise<DailyNotes[]>;
   upsertDailyNotes(notes: InsertDailyNotes): Promise<DailyNotes>;
+  
+  // Quarterly goals operations
+  getQuarterlyGoals(podMemberId: string, quarter: string): Promise<QuarterlyGoals | undefined>;
+  upsertQuarterlyGoals(goals: InsertQuarterlyGoals): Promise<QuarterlyGoals>;
+  
+  // Pod timer operations
+  getPodTimerSession(podId: string): Promise<PodTimerSession | undefined>;
+  createPodTimerSession(session: InsertPodTimerSession): Promise<PodTimerSession>;
+  updatePodTimerSession(podId: string, updates: Partial<InsertPodTimerSession>): Promise<PodTimerSession | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -275,6 +290,64 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     return result;
+  }
+
+  // Quarterly goals operations
+  async getQuarterlyGoals(podMemberId: string, quarter: string): Promise<QuarterlyGoals | undefined> {
+    const [goal] = await db
+      .select()
+      .from(quarterlyGoals)
+      .where(and(
+        eq(quarterlyGoals.podMemberId, podMemberId),
+        eq(quarterlyGoals.quarter, quarter)
+      ));
+    return goal;
+  }
+
+  async upsertQuarterlyGoals(goalsData: InsertQuarterlyGoals): Promise<QuarterlyGoals> {
+    const [goal] = await db
+      .insert(quarterlyGoals)
+      .values(goalsData)
+      .onConflictDoUpdate({
+        target: [quarterlyGoals.podMemberId, quarterlyGoals.quarter],
+        set: {
+          goals: goalsData.goals,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return goal;
+  }
+
+  // Pod timer operations
+  async getPodTimerSession(podId: string): Promise<PodTimerSession | undefined> {
+    const [session] = await db
+      .select()
+      .from(podTimerSessions)
+      .where(eq(podTimerSessions.podId, podId))
+      .orderBy(podTimerSessions.createdAt)
+      .limit(1);
+    return session;
+  }
+
+  async createPodTimerSession(sessionData: InsertPodTimerSession): Promise<PodTimerSession> {
+    const [session] = await db
+      .insert(podTimerSessions)
+      .values(sessionData)
+      .returning();
+    return session;
+  }
+
+  async updatePodTimerSession(podId: string, updates: Partial<InsertPodTimerSession>): Promise<PodTimerSession | undefined> {
+    const [session] = await db
+      .update(podTimerSessions)
+      .set({
+        ...updates,
+        updatedAt: new Date(),
+      })
+      .where(eq(podTimerSessions.podId, podId))
+      .returning();
+    return session;
   }
 }
 
