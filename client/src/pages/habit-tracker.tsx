@@ -45,38 +45,87 @@ export default function HabitTracker() {
 
   const weekDates = getWeekDates(currentDate);
   const weekRange = getWeekRange(currentDate);
-  
-  // Fetch habits
+
+  // Fetch user's pods
+  const { data: pods = [], isLoading: podsLoading } = useQuery<Pod[]>({
+    queryKey: ["/api/pods"],
+    enabled: isAuthenticated,
+  });
+
+  // Fetch pod members for selected pod
+  const { data: podMembers = [], isLoading: membersLoading } = useQuery<PodMember[]>({
+    queryKey: ["/api/pods", selectedPodId, "members"],
+    queryFn: async () => {
+      const response = await fetch(`/api/pods/${selectedPodId}/members`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId,
+  });
+
+  // Fetch habits for selected member
   const { data: habits = [], isLoading: habitsLoading } = useQuery<Habit[]>({
-    queryKey: ["/api/habits"],
-    enabled: isAuthenticated,
+    queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits"],
+    queryFn: async () => {
+      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/habits`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId,
   });
 
-  // Fetch habit completions for current week
+  // Fetch habit completions for the week
   const { data: completions = [], isLoading: completionsLoading } = useQuery<HabitCompletion[]>({
-    queryKey: ["/api/habit-completions", weekRange.start, weekRange.end],
+    queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habit-completions", weekRange.start, weekRange.end],
     queryFn: async () => {
-      const response = await fetch(`/api/habit-completions?startDate=${weekRange.start}&endDate=${weekRange.end}`, {
-        credentials: "include",
+      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/habit-completions?startDate=${weekRange.start}&endDate=${weekRange.end}`, {
+        credentials: 'include'
       });
-      if (!response.ok) throw new Error("Failed to fetch completions");
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
       return response.json();
     },
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId,
   });
 
-  // Fetch daily notes for current week
+  // Fetch daily notes for the week
   const { data: notes = [], isLoading: notesLoading } = useQuery<DailyNotes[]>({
-    queryKey: ["/api/daily-notes", weekRange.start, weekRange.end],
+    queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "daily-notes", weekRange.start, weekRange.end],
     queryFn: async () => {
-      const response = await fetch(`/api/daily-notes?startDate=${weekRange.start}&endDate=${weekRange.end}`, {
-        credentials: "include",
+      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/daily-notes?startDate=${weekRange.start}&endDate=${weekRange.end}`, {
+        credentials: 'include'
       });
-      if (!response.ok) throw new Error("Failed to fetch notes");
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
       return response.json();
     },
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId,
   });
+
+  // Auto-select first pod and current user as default member
+  useEffect(() => {
+    if (pods.length > 0 && !selectedPodId) {
+      setSelectedPodId(pods[0].id);
+    }
+  }, [pods, selectedPodId]);
+
+  useEffect(() => {
+    if (podMembers.length > 0 && !selectedMemberId && user) {
+      // Find current user in pod members or select first member
+      const currentUserMember = podMembers.find(member => member.userId === user.id);
+      setSelectedMemberId(currentUserMember?.id || podMembers[0].id);
+    }
+  }, [podMembers, selectedMemberId, user]);
 
   // Update habit mutation
   const updateHabitMutation = useMutation({
@@ -85,7 +134,7 @@ export default function HabitTracker() {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits"] });
     },
     onError: (error) => {
       if (isUnauthorizedError(error)) {
@@ -110,11 +159,11 @@ export default function HabitTracker() {
   // Create habit mutation
   const createHabitMutation = useMutation({
     mutationFn: async ({ name, weeklyTarget }: { name: string; weeklyTarget: number }) => {
-      const response = await apiRequest("POST", "/api/habits", { name, weeklyTarget });
+      const response = await apiRequest("POST", `/api/pods/${selectedPodId}/members/${selectedMemberId}/habits`, { name, weeklyTarget });
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits"] });
     },
     onError: (error) => {
       if (isUnauthorizedError(error)) {
@@ -143,7 +192,7 @@ export default function HabitTracker() {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits"] });
     },
     onError: (error) => {
       if (isUnauthorizedError(error)) {
@@ -177,13 +226,14 @@ export default function HabitTracker() {
     },
     onMutate: async ({ habitId, date, completed }) => {
       // Cancel outgoing refetches
-      await queryClient.cancelQueries({ queryKey: ["/api/habit-completions", weekRange.start, weekRange.end] });
+      const queryKey = ["/api/pods", selectedPodId, "members", selectedMemberId, "habit-completions", weekRange.start, weekRange.end];
+      await queryClient.cancelQueries({ queryKey });
       
       // Snapshot the previous value
-      const previousCompletions = queryClient.getQueryData(["/api/habit-completions", weekRange.start, weekRange.end]);
+      const previousCompletions = queryClient.getQueryData(queryKey);
       
       // Optimistically update to the new value
-      queryClient.setQueryData(["/api/habit-completions", weekRange.start, weekRange.end], (old: HabitCompletion[] = []) => {
+      queryClient.setQueryData(queryKey, (old: HabitCompletion[] = []) => {
         const existingIndex = old.findIndex(c => c.habitId === habitId && c.date === date);
         if (existingIndex >= 0) {
           // Update existing completion
@@ -200,8 +250,9 @@ export default function HabitTracker() {
     },
     onError: (err, variables, context) => {
       // If the mutation fails, use the context returned from onMutate to roll back
+      const queryKey = ["/api/pods", selectedPodId, "members", selectedMemberId, "habit-completions", weekRange.start, weekRange.end];
       if (context?.previousCompletions) {
-        queryClient.setQueryData(["/api/habit-completions", weekRange.start, weekRange.end], context.previousCompletions);
+        queryClient.setQueryData(queryKey, context.previousCompletions);
       }
       toast({
         title: "Error",
@@ -210,7 +261,7 @@ export default function HabitTracker() {
       });
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/habit-completions", weekRange.start, weekRange.end] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habit-completions", weekRange.start, weekRange.end] });
     },
   });
 
@@ -224,7 +275,7 @@ export default function HabitTracker() {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/daily-notes", weekRange.start, weekRange.end] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "daily-notes", weekRange.start, weekRange.end] });
     },
     onError: () => {
       toast({
@@ -238,7 +289,7 @@ export default function HabitTracker() {
   // Export data mutation
   const exportDataMutation = useMutation({
     mutationFn: async () => {
-      const response = await fetch(`/api/export?startDate=${weekRange.start}&endDate=${weekRange.end}`, {
+      const response = await fetch(`/api/export?startDate=${weekRange.start}&endDate=${weekRange.end}&podId=${selectedPodId}&memberId=${selectedMemberId}`, {
         credentials: "include",
       });
       if (!response.ok) throw new Error("Export failed");
@@ -472,6 +523,35 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
           </div>
         </div>
       </header>
+
+      {/* Pod and Member Selection */}
+      <div className="bg-white border-b border-slate-200">
+        <div className="max-w-6xl mx-auto px-4 py-4">
+          <div className="flex items-center space-x-6">
+            <div className="flex items-center space-x-2">
+              <Users className="w-4 h-4 text-slate-600" />
+              <span className="text-sm font-medium text-slate-700">Pod:</span>
+              <span className="text-sm text-slate-900">
+                {pods.find(p => p.id === selectedPodId)?.name || "Loading..."}
+              </span>
+            </div>
+            
+            {podMembers.length > 0 && (
+              <div className="flex-1">
+                <Tabs value={selectedMemberId} onValueChange={setSelectedMemberId}>
+                  <TabsList className="grid w-full grid-cols-5">
+                    {podMembers.map((member) => (
+                      <TabsTrigger key={member.id} value={member.id} className="text-xs">
+                        {member.userId === user?.id ? "You" : `User ${member.id.slice(-4)}`}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
 
       <main className="max-w-6xl mx-auto px-4 py-8">
         {/* Week Navigation */}
