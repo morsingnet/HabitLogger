@@ -119,6 +119,13 @@ export default function HabitTracker() {
     }
   }, [pods, selectedPodId]);
 
+  // Reset member selection when pod changes
+  useEffect(() => {
+    if (selectedPodId) {
+      setSelectedMemberId("");
+    }
+  }, [selectedPodId]);
+
   useEffect(() => {
     if (podMembers.length > 0 && !selectedMemberId && user) {
       // Find current user in pod members or select first member
@@ -531,18 +538,24 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
             <div className="flex items-center space-x-2">
               <Users className="w-4 h-4 text-slate-600" />
               <span className="text-sm font-medium text-slate-700">Pod:</span>
-              <span className="text-sm text-slate-900">
-                {pods.find(p => p.id === selectedPodId)?.name || "Loading..."}
-              </span>
+              <select 
+                value={selectedPodId} 
+                onChange={(e) => setSelectedPodId(e.target.value)}
+                className="text-sm bg-white border border-slate-300 rounded px-2 py-1"
+              >
+                {pods.map(pod => (
+                  <option key={pod.id} value={pod.id}>{pod.name}</option>
+                ))}
+              </select>
             </div>
             
             {podMembers.length > 0 && (
               <div className="flex-1">
                 <Tabs value={selectedMemberId} onValueChange={setSelectedMemberId}>
-                  <TabsList className="grid w-full grid-cols-5">
+                  <TabsList className={`grid w-full grid-cols-${Math.min(podMembers.length, 5)}`}>
                     {podMembers.map((member) => (
                       <TabsTrigger key={member.id} value={member.id} className="text-xs">
-                        {member.userId === user?.id ? "You" : `User ${member.id.slice(-4)}`}
+                        {member.userId === user?.id ? "You" : member.displayName || `User ${member.id.slice(-4)}`}
                       </TabsTrigger>
                     ))}
                   </TabsList>
