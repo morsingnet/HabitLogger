@@ -778,7 +778,10 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                     </div>
                     {timerSession && (
                       <div className="text-lg font-mono font-bold text-slate-900">
-                        {formatTime(timerSession.remainingSeconds)}
+                        {formatTime(timerSession.remainingSeconds || 0)}
+                        <div className="text-xs text-slate-500">
+                          Status: {timerSession.status} | Remaining: {timerSession.remainingSeconds}s
+                        </div>
                       </div>
                     )}
                   </div>

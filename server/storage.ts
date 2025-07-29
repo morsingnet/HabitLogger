@@ -332,11 +332,13 @@ export class DatabaseStorage implements IStorage {
     if (session && session.status === 'running' && session.startedAt) {
       const now = new Date();
       const elapsedSeconds = Math.floor((now.getTime() - session.startedAt.getTime()) / 1000);
-      const totalTimeSeconds = session.timePerMemberMinutes * 60;
-      const remainingSeconds = Math.max(0, totalTimeSeconds - elapsedSeconds);
+      
+      // Use the stored remainingSeconds from when timer started (handles resumed timers)
+      const initialRemainingSeconds = session.remainingSeconds;
+      const currentRemainingSeconds = Math.max(0, initialRemainingSeconds - elapsedSeconds);
       
       // If time is up, automatically stop the timer
-      if (remainingSeconds === 0) {
+      if (currentRemainingSeconds === 0) {
         await this.updatePodTimerSession(podId, {
           status: 'stopped',
           remainingSeconds: 0,
@@ -344,12 +346,7 @@ export class DatabaseStorage implements IStorage {
         return { ...session, status: 'stopped', remainingSeconds: 0 };
       }
       
-      // Update remaining seconds in database for accuracy
-      await this.updatePodTimerSession(podId, {
-        remainingSeconds,
-      });
-      
-      return { ...session, remainingSeconds };
+      return { ...session, remainingSeconds: currentRemainingSeconds };
     }
     
     return session;

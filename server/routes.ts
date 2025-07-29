@@ -413,13 +413,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Create or update timer session
       let timerSession = await storage.getPodTimerSession(podId);
       const startTime = new Date();
-      const initialSeconds = timePerMember * 60;
       
       if (timerSession) {
+        // If resuming from pause, use remaining seconds; if new start, use full time
+        const remainingSeconds = timerSession.status === 'paused' 
+          ? timerSession.remainingSeconds 
+          : timePerMember * 60;
+          
         timerSession = await storage.updatePodTimerSession(podId, {
           currentMemberId: memberId,
           timePerMemberMinutes: timePerMember,
-          remainingSeconds: initialSeconds,
+          remainingSeconds,
           status: 'running',
           startedAt: startTime,
         });
@@ -429,7 +433,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           currentMemberId: memberId,
           totalDurationMinutes: 60,
           timePerMemberMinutes: timePerMember,
-          remainingSeconds: initialSeconds,
+          remainingSeconds: timePerMember * 60,
           status: 'running',
           startedAt: startTime,
         });
