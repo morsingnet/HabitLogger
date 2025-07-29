@@ -21,12 +21,17 @@ import {
 } from "@/lib/utils";
 import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit, Pod, PodMember, QuarterlyGoals, PodTimerSession } from "@shared/schema";
 
-function getCurrentQuarter(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth() + 1; // getMonth() is 0-indexed
+function getQuarterFromDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = date.getMonth() + 1; // getMonth() is 0-indexed
   const quarter = Math.ceil(month / 3);
   return `${year}-Q${quarter}`;
+}
+
+function getQuarterFromWeek(weekDates: Date[]): string {
+  // Take the first date of the week to determine the quarter
+  // This handles cases where a week spans two quarters
+  return getQuarterFromDate(weekDates[0]);
 }
 
 function formatTime(seconds: number): string {
@@ -59,6 +64,7 @@ export default function HabitTracker() {
 
   const weekDates = getWeekDates(currentDate);
   const weekRange = getWeekRange(currentDate);
+  const currentQuarter = getQuarterFromWeek(weekDates);
 
   // Fetch user's pods
   const { data: pods = [], isLoading: podsLoading } = useQuery<Pod[]>({
@@ -127,7 +133,6 @@ export default function HabitTracker() {
   });
 
   // Fetch quarterly goals for the selected member
-  const currentQuarter = getCurrentQuarter();
   const { data: quarterlyGoals } = useQuery<QuarterlyGoals>({
     queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "goals", currentQuarter],
     queryFn: async () => {
