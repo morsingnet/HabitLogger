@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users, Target, Clock, Play, Pause, Square, TrendingUp, UserCheck } from "lucide-react";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { isUnauthorizedError } from "@/lib/authUtils";
@@ -1137,10 +1137,9 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                   
                   <div className="h-32">
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart
+                      <BarChart
                         data={(() => {
                           const quarterWeeks = getQuarterWeeks(currentQuarter);
-                          const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
                           
                           return quarterWeeks.map((weekStart, index) => {
                             const weekStartStr = weekStart.toISOString().split('T')[0];
@@ -1157,8 +1156,8 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                 const memberAttendance = quarterlyAttendanceData.find(
                                   a => a.podMemberId === memberId && a.weekStartDate === weekStartStr
                                 );
-                                // Attendance is binary: 100% if attended, 0% if not
-                                weekData[member.displayName] = memberAttendance?.attended ? 100 : 0;
+                                // Attendance is binary: 1 if attended, 0 if not
+                                weekData[member.displayName] = memberAttendance?.attended ? 1 : 0;
                               }
                             });
                             
@@ -1174,10 +1173,10 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                           stroke="#94a3b8"
                         />
                         <YAxis 
-                          domain={[0, 100]}
+                          domain={[0, 1]}
                           tick={{ fontSize: 11, fill: '#64748b' }}
                           stroke="#94a3b8"
-                          tickFormatter={(value) => value === 100 ? 'Present' : value === 0 ? 'Absent' : ''}
+                          tickFormatter={(value) => value === 1 ? 'Present' : value === 0 ? 'Absent' : ''}
                         />
                         <Tooltip 
                           content={({ active, payload, label }) => {
@@ -1195,7 +1194,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                     const memberName = member.displayName;
                                     return (
                                       <p key={memberName} style={{ color: memberColors[originalIndex] }}>
-                                        {memberName}: {data[memberName] === 100 ? 'Present' : 'Absent'}
+                                        {memberName}: {data[memberName] === 1 ? 'Present' : 'Absent'}
                                       </p>
                                     );
                                   })}
@@ -1205,7 +1204,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                             return null;
                           }}
                         />
-                        {/* Render a line for each selected pod member */}
+                        {/* Render a bar for each selected pod member */}
                         {selectedChartMembers.map((memberId) => {
                           const member = podMembers.find(m => m.id === memberId);
                           if (!member) return null;
@@ -1213,18 +1212,15 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                           const memberName = member.displayName;
                           const originalIndex = podMembers.findIndex(m => m.id === memberId);
                           return (
-                            <Line 
+                            <Bar 
                               key={memberName}
-                              type="stepAfter" 
                               dataKey={memberName}
-                              stroke={memberColors[originalIndex]}
-                              strokeWidth={2}
-                              dot={{ r: 3, fill: memberColors[originalIndex] }}
-                              activeDot={{ r: 4, fill: memberColors[originalIndex] }}
+                              fill={memberColors[originalIndex]}
+                              opacity={0.8}
                             />
                           );
                         })}
-                      </LineChart>
+                      </BarChart>
                     </ResponsiveContainer>
                   </div>
                   
