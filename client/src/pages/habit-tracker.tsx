@@ -136,21 +136,43 @@ export default function HabitTracker() {
   const quarterEnd = quarterWeeks.length > 0 ? 
     new Date(quarterWeeks[quarterWeeks.length - 1].getTime() + 6 * 24 * 60 * 60 * 1000) : new Date();
   
-  // Fetch habit completions for the entire quarter (for progress chart)
-  const { data: quarterCompletions = [], isLoading: quarterCompletionsLoading } = useQuery<HabitCompletion[]>({
-    queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habit-completions-quarter", currentQuarter],
+  // Fetch habit completions for all pod members for the entire quarter (for progress chart)
+  const { data: allMembersQuarterData = [], isLoading: quarterCompletionsLoading } = useQuery<any[]>({
+    queryKey: ["/api/pods", selectedPodId, "quarter-progress", currentQuarter],
     queryFn: async () => {
+      if (!podMembers.length) return [];
+      
       const startDate = quarterStart.toISOString().split('T')[0];
       const endDate = quarterEnd.toISOString().split('T')[0];
-      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/habit-completions?startDate=${startDate}&endDate=${endDate}`, {
-        credentials: 'include'
+      
+      // Fetch data for all pod members
+      const memberDataPromises = podMembers.map(async (member) => {
+        const [habitsResponse, completionsResponse] = await Promise.all([
+          fetch(`/api/pods/${selectedPodId}/members/${member.id}/habits`, {
+            credentials: 'include'
+          }),
+          fetch(`/api/pods/${selectedPodId}/members/${member.id}/habit-completions?startDate=${startDate}&endDate=${endDate}`, {
+            credentials: 'include'
+          })
+        ]);
+        
+        if (!habitsResponse.ok || !completionsResponse.ok) {
+          throw new Error('Failed to fetch member data');
+        }
+        
+        const habits = await habitsResponse.json();
+        const completions = await completionsResponse.json();
+        
+        return {
+          member,
+          habits,
+          completions
+        };
       });
-      if (!response.ok) {
-        throw new Error(`${response.status}: ${response.statusText}`);
-      }
-      return response.json();
+      
+      return await Promise.all(memberDataPromises);
     },
-    enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId,
+    enabled: isAuthenticated && !!selectedPodId && podMembers.length > 0,
   });
 
   // Fetch habit completions for the current week (for weekly view)
@@ -663,13 +685,6 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
     const totalTarget = habits.reduce((sum, habit) => sum + (habit.weeklyTarget || 7), 0);
     const overallPercentage = totalTarget > 0 ? Math.round((totalCompleted / totalTarget) * 100) : 0;
     
-    return {
-      habitStats,
-      totalCompleted,
-      totalTarget,
-      overallPercentage
-    };
-    
     // Calculate streak (simplified - consecutive days with at least one habit completed)
     let streak = 0;
     for (let i = weekDates.length - 1; i >= 0; i--) {
@@ -682,7 +697,13 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
       }
     }
     
-    return { totalCompleted, completionRate, streak };
+    return {
+      habitStats,
+      totalCompleted,
+      totalTarget,
+      overallPercentage,
+      streak
+    };
   };
 
   const stats = calculateStats();
@@ -721,15 +742,15 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
             <div className="flex items-center space-x-4">
               {user && (
                 <div className="flex items-center space-x-3">
-                  {(user as User).profileImageUrl && (
+                  {user.profileImageUrl && (
                     <img 
-                      src={(user as User).profileImageUrl!} 
+                      src={user.profileImageUrl} 
                       alt="Profile" 
                       className="w-8 h-8 rounded-full object-cover"
                     />
                   )}
                   <span className="text-sm text-slate-600">
-                    {(user as User).firstName || (user as User).email}
+                    {user.firstName || user.email}
                   </span>
                 </div>
               )}
@@ -820,37 +841,46 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                     <div className="text-xs text-slate-500 mt-1">Saving...</div>
                   )}
                   
-                  {/* Weekly Progress Chart */}
+                  {/* Weekly Progress Chart - All Pod Members */}
                   <div className="mt-4 border-t pt-4">
                     <div className="flex items-center space-x-2 mb-3">
                       <TrendingUp className="w-4 h-4 text-green-600" />
-                      <h4 className="text-sm font-medium text-slate-700">Weekly Progress for {currentQuarter}</h4>
+                      <h4 className="text-sm font-medium text-slate-700">Pod Progress for {currentQuarter}</h4>
                     </div>
                     
-                    <div className="h-32">
+                    <div className="h-40">
                       <ResponsiveContainer width="100%" height="100%">
                         <LineChart
                           data={(() => {
                             const quarterWeeks = getQuarterWeeks(currentQuarter);
+                            const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                            
                             return quarterWeeks.map((weekStart, index) => {
-                              // Calculate completion percentage for this week
                               const weekEnd = new Date(weekStart);
                               weekEnd.setDate(weekEnd.getDate() + 6);
                               
-                              const weekCompletions = quarterCompletions.filter(completion => {
-                                const completionDate = new Date(completion.date);
-                                return completionDate >= weekStart && completionDate <= weekEnd && completion.completed;
-                              });
-                              
-                              const totalPossibleCompletions = habits.length * 7; // 7 days per week
-                              const completionRate = totalPossibleCompletions > 0 ? 
-                                (weekCompletions.length / totalPossibleCompletions) * 100 : 0;
-                              
-                              return {
+                              const weekData: any = {
                                 week: `W${index + 1}`,
-                                progress: Math.round(completionRate),
                                 date: weekStart.toISOString().split('T')[0]
                               };
+                              
+                              // Calculate progress for each pod member
+                              allMembersQuarterData.forEach((memberData, memberIndex) => {
+                                const { member, habits: memberHabits, completions: memberCompletions } = memberData;
+                                
+                                const weekCompletions = memberCompletions.filter((completion: any) => {
+                                  const completionDate = new Date(completion.date);
+                                  return completionDate >= weekStart && completionDate <= weekEnd && completion.completed;
+                                });
+                                
+                                const totalPossibleCompletions = memberHabits.length * 7; // 7 days per week
+                                const completionRate = totalPossibleCompletions > 0 ? 
+                                  (weekCompletions.length / totalPossibleCompletions) * 100 : 0;
+                                
+                                weekData[member.displayName] = Math.round(completionRate);
+                              });
+                              
+                              return weekData;
                             });
                           })()}
                           margin={{ top: 5, right: 10, left: 10, bottom: 5 }}
@@ -871,26 +901,59 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                               if (active && payload && payload.length) {
                                 const data = payload[0].payload;
                                 return (
-                                  <div className="bg-white p-2 border rounded shadow-lg text-xs">
-                                    <p className="font-medium">{label}</p>
-                                    <p className="text-indigo-600">Progress: {data.progress}%</p>
-                                    <p className="text-slate-500">{new Date(data.date).toLocaleDateString()}</p>
+                                  <div className="bg-white p-3 border rounded shadow-lg text-xs">
+                                    <p className="font-medium mb-1">{label}</p>
+                                    <p className="text-slate-500 mb-2">{new Date(data.date).toLocaleDateString()}</p>
+                                    {allMembersQuarterData.map((memberData, index) => {
+                                      const memberName = memberData.member.displayName;
+                                      const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                                      return (
+                                        <p key={memberName} style={{ color: memberColors[index] }}>
+                                          {memberName}: {data[memberName]}%
+                                        </p>
+                                      );
+                                    })}
                                   </div>
                                 );
                               }
                               return null;
                             }}
                           />
-                          <Line 
-                            type="monotone" 
-                            dataKey="progress" 
-                            stroke="#4f46e5" 
-                            strokeWidth={2}
-                            dot={{ r: 3, fill: '#4f46e5' }}
-                            activeDot={{ r: 4, fill: '#4f46e5' }}
-                          />
+                          {/* Render a line for each pod member */}
+                          {allMembersQuarterData.map((memberData, index) => {
+                            const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                            const memberName = memberData.member.displayName;
+                            return (
+                              <Line 
+                                key={memberName}
+                                type="monotone" 
+                                dataKey={memberName}
+                                stroke={memberColors[index]}
+                                strokeWidth={2}
+                                dot={{ r: 3, fill: memberColors[index] }}
+                                activeDot={{ r: 4, fill: memberColors[index] }}
+                              />
+                            );
+                          })}
                         </LineChart>
                       </ResponsiveContainer>
+                    </div>
+                    
+                    {/* Legend */}
+                    <div className="flex flex-wrap gap-3 mt-2">
+                      {allMembersQuarterData.map((memberData, index) => {
+                        const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                        const memberName = memberData.member.displayName;
+                        return (
+                          <div key={memberName} className="flex items-center space-x-1">
+                            <div 
+                              className="w-3 h-3 rounded"
+                              style={{ backgroundColor: memberColors[index] }}
+                            />
+                            <span className="text-xs text-slate-600">{memberName}</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </CardContent>
@@ -1055,7 +1118,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                 <div className="font-medium text-slate-700 text-sm p-2">Habit</div>
                 <div className="font-medium text-slate-700 text-sm text-center p-2">Target</div>
                 {weekDates.map((date) => (
-                  <div key={date} className="text-center p-2">
+                  <div key={date.toISOString()} className="text-center p-2">
                     <div className="text-xs text-slate-500 font-medium">
                       {getShortDayName(date)}
                     </div>
@@ -1068,7 +1131,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
 
                 {/* Habit Rows */}
                 {habits.map((habit) => {
-                  const habitStat = stats.habitStats.find(s => s.id === habit.id);
+                  const habitStat = stats.habitStats?.find(s => s.id === habit.id);
                   return (
                     <div key={habit.id} className="contents">
                       {/* Habit Name Cell */}
@@ -1110,7 +1173,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                         const dateStr = formatDate(date);
                         const isCompleted = isHabitCompleted(habit.id, dateStr);
                         return (
-                          <div key={date} className="flex justify-center p-2">
+                          <div key={date.toISOString()} className="flex justify-center p-2">
                             <button
                               onClick={() => handleToggleHabit(habit.id, dateStr)}
                               className={`w-6 h-6 rounded border-2 flex items-center justify-center transition-all duration-200 hover:scale-110 ${
@@ -1182,7 +1245,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
             <h3 className="text-lg font-semibold text-slate-900 mb-4">Habit Details</h3>
             
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {stats.habitStats.map((habitStat) => (
+              {stats.habitStats?.map((habitStat) => (
                 <div key={habitStat.id} className="bg-slate-50 rounded-lg p-4">
                   <div className="font-medium text-slate-900 mb-2">{habitStat.name}</div>
                   <div className="flex items-center justify-between mb-2">
