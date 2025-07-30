@@ -250,7 +250,7 @@ export default function HabitTracker() {
     refetchInterval: 1000, // Always poll every second to show live countdown
   });
 
-  // Fetch weekly attendance for pod members
+  // Fetch weekly attendance for pod members (current week only)
   const { data: weeklyAttendance = [], isLoading: attendanceLoading } = useQuery<WeeklyAttendance[]>({
     queryKey: ["/api/pods", selectedPodId, "attendance", currentWeekStart],
     queryFn: async () => {
@@ -263,6 +263,26 @@ export default function HabitTracker() {
       return response.json();
     },
     enabled: isAuthenticated && !!selectedPodId,
+  });
+
+  // Fetch quarterly attendance data for the chart
+  const { data: quarterlyAttendanceData = [], isLoading: quarterlyAttendanceLoading } = useQuery<WeeklyAttendance[]>({
+    queryKey: ["/api/pods", selectedPodId, "quarterly-attendance", currentQuarter],
+    queryFn: async () => {
+      if (!podMembers.length) return [];
+      
+      const startDate = quarterStart.toISOString().split('T')[0];
+      const endDate = quarterEnd.toISOString().split('T')[0];
+      
+      const response = await fetch(`/api/pods/${selectedPodId}/attendance?startDate=${startDate}&endDate=${endDate}`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId && podMembers.length > 0,
   });
 
   // Auto-select first pod and current user as default member
@@ -1067,6 +1087,165 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                         );
                       })}
                     </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Weekly Attendance Chart */}
+              <Card className="bg-white/80 backdrop-blur-sm">
+                <CardContent className="p-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center space-x-2">
+                      <UserCheck className="w-5 h-5 text-blue-600" />
+                      <h3 className="font-semibold text-slate-900">
+                        Weekly Attendance - {currentQuarter}
+                      </h3>
+                    </div>
+                    
+                    {/* Member selector for attendance chart (same as progress chart) */}
+                    <div className="flex items-center space-x-2">
+                      <span className="text-xs text-slate-600">Show:</span>
+                      <div className="flex items-center space-x-1">
+                        {podMembers.map((member) => {
+                          const isSelected = selectedChartMembers.includes(member.id);
+                          const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                          const colorIndex = podMembers.findIndex(m => m.id === member.id);
+                          return (
+                            <button
+                              key={member.id}
+                              onClick={() => {
+                                if (isSelected) {
+                                  setSelectedChartMembers(prev => prev.filter(id => id !== member.id));
+                                } else {
+                                  setSelectedChartMembers(prev => [...prev, member.id]);
+                                }
+                              }}
+                              className={`px-2 py-1 text-xs rounded border transition-all ${
+                                isSelected 
+                                  ? 'text-white border-transparent shadow-sm' 
+                                  : 'text-slate-600 border-slate-300 hover:border-slate-400'
+                              }`}
+                              style={isSelected ? { backgroundColor: memberColors[colorIndex] } : {}}
+                            >
+                              {member.displayName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div className="h-32">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart
+                        data={(() => {
+                          const quarterWeeks = getQuarterWeeks(currentQuarter);
+                          const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                          
+                          return quarterWeeks.map((weekStart, index) => {
+                            const weekStartStr = weekStart.toISOString().split('T')[0];
+                            
+                            const weekData: any = {
+                              week: `W${index + 1}`,
+                              date: weekStartStr
+                            };
+                            
+                            // Calculate attendance rate for each selected pod member
+                            selectedChartMembers.forEach((memberId) => {
+                              const member = podMembers.find(m => m.id === memberId);
+                              if (member) {
+                                const memberAttendance = quarterlyAttendanceData.find(
+                                  a => a.podMemberId === memberId && a.weekStartDate === weekStartStr
+                                );
+                                // Attendance is binary: 100% if attended, 0% if not
+                                weekData[member.displayName] = memberAttendance?.attended ? 100 : 0;
+                              }
+                            });
+                            
+                            return weekData;
+                          });
+                        })()}
+                        margin={{ top: 5, right: 10, left: 10, bottom: 5 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis 
+                          dataKey="week" 
+                          tick={{ fontSize: 11, fill: '#64748b' }}
+                          stroke="#94a3b8"
+                        />
+                        <YAxis 
+                          domain={[0, 100]}
+                          tick={{ fontSize: 11, fill: '#64748b' }}
+                          stroke="#94a3b8"
+                          tickFormatter={(value) => value === 100 ? 'Present' : value === 0 ? 'Absent' : ''}
+                        />
+                        <Tooltip 
+                          content={({ active, payload, label }) => {
+                            if (active && payload && payload.length) {
+                              const data = payload[0].payload;
+                              return (
+                                <div className="bg-white p-3 border rounded shadow-lg text-xs">
+                                  <p className="font-medium mb-1">{label}</p>
+                                  <p className="text-slate-500 mb-2">{new Date(data.date).toLocaleDateString()}</p>
+                                  {selectedChartMembers.map((memberId) => {
+                                    const member = podMembers.find(m => m.id === memberId);
+                                    if (!member) return null;
+                                    const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                                    const originalIndex = podMembers.findIndex(m => m.id === memberId);
+                                    const memberName = member.displayName;
+                                    return (
+                                      <p key={memberName} style={{ color: memberColors[originalIndex] }}>
+                                        {memberName}: {data[memberName] === 100 ? 'Present' : 'Absent'}
+                                      </p>
+                                    );
+                                  })}
+                                </div>
+                              );
+                            }
+                            return null;
+                          }}
+                        />
+                        {/* Render a line for each selected pod member */}
+                        {selectedChartMembers.map((memberId) => {
+                          const member = podMembers.find(m => m.id === memberId);
+                          if (!member) return null;
+                          const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                          const memberName = member.displayName;
+                          const originalIndex = podMembers.findIndex(m => m.id === memberId);
+                          return (
+                            <Line 
+                              key={memberName}
+                              type="stepAfter" 
+                              dataKey={memberName}
+                              stroke={memberColors[originalIndex]}
+                              strokeWidth={2}
+                              dot={{ r: 3, fill: memberColors[originalIndex] }}
+                              activeDot={{ r: 4, fill: memberColors[originalIndex] }}
+                            />
+                          );
+                        })}
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                  
+                  {/* Attendance Legend */}
+                  <div className="flex flex-wrap gap-3 mt-2">
+                    {selectedChartMembers.map((memberId) => {
+                      const member = podMembers.find(m => m.id === memberId);
+                      if (!member) return null;
+                      const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                      const memberName = member.displayName;
+                      const originalIndex = podMembers.findIndex(m => m.id === memberId);
+                      return (
+                        <div key={memberName} className="flex items-center space-x-1">
+                          <div 
+                            className="w-3 h-3 rounded"
+                            style={{ backgroundColor: memberColors[originalIndex] }}
+                          />
+                          <span className="text-xs text-slate-600">{memberName}</span>
+                        </div>
+                      );
+                    })}
                   </div>
                 </CardContent>
               </Card>
