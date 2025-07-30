@@ -5,7 +5,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users, Target, Clock, Play, Pause, Square } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users, Target, Clock, Play, Pause, Square, TrendingUp } from "lucide-react";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { isUnauthorizedError } from "@/lib/authUtils";
@@ -38,6 +39,33 @@ function formatTime(seconds: number): string {
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+}
+
+function getQuarterWeeks(quarter: string): Date[] {
+  const [year, q] = quarter.split('-Q');
+  const quarterNum = parseInt(q);
+  const startMonth = (quarterNum - 1) * 3;
+  
+  const quarterStart = new Date(parseInt(year), startMonth, 1);
+  const quarterEnd = new Date(parseInt(year), startMonth + 3, 0);
+  
+  // Get all Monday dates for the quarter
+  const weeks: Date[] = [];
+  const current = new Date(quarterStart);
+  
+  // Find first Monday of the quarter
+  current.setDate(1);
+  while (current.getDay() !== 1) {
+    current.setDate(current.getDate() + 1);
+  }
+  
+  // Collect all Mondays until quarter end
+  while (current <= quarterEnd) {
+    weeks.push(new Date(current));
+    current.setDate(current.getDate() + 7);
+  }
+  
+  return weeks;
 }
 
 export default function HabitTracker() {
@@ -102,7 +130,30 @@ export default function HabitTracker() {
     enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId,
   });
 
-  // Fetch habit completions for the week
+  // Get quarter date range for fetching completions
+  const quarterWeeks = getQuarterWeeks(currentQuarter);
+  const quarterStart = quarterWeeks.length > 0 ? quarterWeeks[0] : new Date();
+  const quarterEnd = quarterWeeks.length > 0 ? 
+    new Date(quarterWeeks[quarterWeeks.length - 1].getTime() + 6 * 24 * 60 * 60 * 1000) : new Date();
+  
+  // Fetch habit completions for the entire quarter (for progress chart)
+  const { data: quarterCompletions = [], isLoading: quarterCompletionsLoading } = useQuery<HabitCompletion[]>({
+    queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habit-completions-quarter", currentQuarter],
+    queryFn: async () => {
+      const startDate = quarterStart.toISOString().split('T')[0];
+      const endDate = quarterEnd.toISOString().split('T')[0];
+      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/habit-completions?startDate=${startDate}&endDate=${endDate}`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId,
+  });
+
+  // Fetch habit completions for the current week (for weekly view)
   const { data: completions = [], isLoading: completionsLoading } = useQuery<HabitCompletion[]>({
     queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habit-completions", weekRange.start, weekRange.end],
     queryFn: async () => {
@@ -768,6 +819,80 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                   {updateGoalsMutation.isPending && (
                     <div className="text-xs text-slate-500 mt-1">Saving...</div>
                   )}
+                  
+                  {/* Weekly Progress Chart */}
+                  <div className="mt-4 border-t pt-4">
+                    <div className="flex items-center space-x-2 mb-3">
+                      <TrendingUp className="w-4 h-4 text-green-600" />
+                      <h4 className="text-sm font-medium text-slate-700">Weekly Progress for {currentQuarter}</h4>
+                    </div>
+                    
+                    <div className="h-32">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart
+                          data={(() => {
+                            const quarterWeeks = getQuarterWeeks(currentQuarter);
+                            return quarterWeeks.map((weekStart, index) => {
+                              // Calculate completion percentage for this week
+                              const weekEnd = new Date(weekStart);
+                              weekEnd.setDate(weekEnd.getDate() + 6);
+                              
+                              const weekCompletions = quarterCompletions.filter(completion => {
+                                const completionDate = new Date(completion.date);
+                                return completionDate >= weekStart && completionDate <= weekEnd && completion.completed;
+                              });
+                              
+                              const totalPossibleCompletions = habits.length * 7; // 7 days per week
+                              const completionRate = totalPossibleCompletions > 0 ? 
+                                (weekCompletions.length / totalPossibleCompletions) * 100 : 0;
+                              
+                              return {
+                                week: `W${index + 1}`,
+                                progress: Math.round(completionRate),
+                                date: weekStart.toISOString().split('T')[0]
+                              };
+                            });
+                          })()}
+                          margin={{ top: 5, right: 10, left: 10, bottom: 5 }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                          <XAxis 
+                            dataKey="week" 
+                            tick={{ fontSize: 11, fill: '#64748b' }}
+                            stroke="#94a3b8"
+                          />
+                          <YAxis 
+                            domain={[0, 100]}
+                            tick={{ fontSize: 11, fill: '#64748b' }}
+                            stroke="#94a3b8"
+                          />
+                          <Tooltip 
+                            content={({ active, payload, label }) => {
+                              if (active && payload && payload.length) {
+                                const data = payload[0].payload;
+                                return (
+                                  <div className="bg-white p-2 border rounded shadow-lg text-xs">
+                                    <p className="font-medium">{label}</p>
+                                    <p className="text-indigo-600">Progress: {data.progress}%</p>
+                                    <p className="text-slate-500">{new Date(data.date).toLocaleDateString()}</p>
+                                  </div>
+                                );
+                              }
+                              return null;
+                            }}
+                          />
+                          <Line 
+                            type="monotone" 
+                            dataKey="progress" 
+                            stroke="#4f46e5" 
+                            strokeWidth={2}
+                            dot={{ r: 3, fill: '#4f46e5' }}
+                            activeDot={{ r: 4, fill: '#4f46e5' }}
+                          />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
                 </CardContent>
               </Card>
 
