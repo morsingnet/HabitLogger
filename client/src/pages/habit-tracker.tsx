@@ -1,25 +1,16 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users, Target, Clock, Play, Pause, Square, TrendingUp, UserCheck } from "lucide-react";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { 
-  formatDate, 
-  getWeekDates, 
-  getWeekRange, 
-  formatWeekTitle, 
-  getDayName, 
-  getShortDayName, 
-  getDateNumber 
-} from "@/lib/utils";
+import { formatDate, getWeekDates, getWeekRange, formatWeekTitle, getDayName, getShortDayName, getDateNumber } from "@/lib/utils";
 import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit, Pod, PodMember, QuarterlyGoals, PodTimerSession, WeeklyAttendance } from "@shared/schema";
 
 function getQuarterFromDate(date: Date): string {
@@ -92,19 +83,17 @@ export default function HabitTracker() {
     }
   }, [isAuthenticated, isLoading, toast]);
 
-  const weekDates = getWeekDates(currentDate);
-  const weekRange = getWeekRange(currentDate);
-  const currentQuarter = getQuarterFromWeek(weekDates);
+  // Memoize expensive calculations
+  const weekDates = useMemo(() => getWeekDates(currentDate), [currentDate]);
+  const weekRange = useMemo(() => getWeekRange(currentDate), [currentDate]);
+  const currentQuarter = useMemo(() => getQuarterFromWeek(weekDates), [weekDates]);
   
-  // Get Monday of current week for attendance tracking
-  const getMonday = (date: Date) => {
-    const d = new Date(date);
+  const currentWeekStart = useMemo(() => {
+    const d = new Date(currentDate);
     const day = d.getDay();
     const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-    return new Date(d.setDate(diff));
-  };
-  
-  const currentWeekStart = formatDate(getMonday(currentDate));
+    return formatDate(new Date(d.setDate(diff)));
+  }, [currentDate]);
 
   // Fetch user's pods
   const { data: pods = [], isLoading: podsLoading } = useQuery<Pod[]>({
@@ -142,11 +131,14 @@ export default function HabitTracker() {
     enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId,
   });
 
-  // Get quarter date range for fetching completions
-  const quarterWeeks = getQuarterWeeks(currentQuarter);
-  const quarterStart = quarterWeeks.length > 0 ? quarterWeeks[0] : new Date();
-  const quarterEnd = quarterWeeks.length > 0 ? 
-    new Date(quarterWeeks[quarterWeeks.length - 1].getTime() + 6 * 24 * 60 * 60 * 1000) : new Date();
+  // Memoize quarter calculations
+  const { quarterWeeks, quarterStart, quarterEnd } = useMemo(() => {
+    const weeks = getQuarterWeeks(currentQuarter);
+    const start = weeks.length > 0 ? weeks[0] : new Date();
+    const end = weeks.length > 0 ? 
+      new Date(weeks[weeks.length - 1].getTime() + 6 * 24 * 60 * 60 * 1000) : new Date();
+    return { quarterWeeks: weeks, quarterStart: start, quarterEnd: end };
+  }, [currentQuarter]);
   
   // Fetch habit completions for selected chart members for the entire quarter (for progress chart)
   const { data: allMembersQuarterData = [], isLoading: quarterCompletionsLoading } = useQuery<any[]>({
@@ -798,7 +790,8 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
     };
   };
 
-  const stats = calculateStats();
+  // Memoize expensive stats calculation
+  const stats = useMemo(() => calculateStats(), [habits, completions, weekDates]);
 
   if (habitsLoading || completionsLoading || notesLoading) {
     return (
@@ -977,38 +970,33 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                     <div className="h-40">
                       <ResponsiveContainer width="100%" height="100%">
                         <LineChart
-                          data={(() => {
-                            const quarterWeeks = getQuarterWeeks(currentQuarter);
-                            const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                          data={quarterWeeks.map((weekStart, index) => {
+                            const weekEnd = new Date(weekStart);
+                            weekEnd.setDate(weekEnd.getDate() + 6);
                             
-                            return quarterWeeks.map((weekStart, index) => {
-                              const weekEnd = new Date(weekStart);
-                              weekEnd.setDate(weekEnd.getDate() + 6);
+                            const weekData: any = {
+                              week: `W${index + 1}`,
+                              date: weekStart.toISOString().split('T')[0]
+                            };
+                            
+                            // Calculate progress for each pod member
+                            allMembersQuarterData.forEach((memberData) => {
+                              const { member, habits: memberHabits, completions: memberCompletions } = memberData;
                               
-                              const weekData: any = {
-                                week: `W${index + 1}`,
-                                date: weekStart.toISOString().split('T')[0]
-                              };
-                              
-                              // Calculate progress for each pod member
-                              allMembersQuarterData.forEach((memberData, memberIndex) => {
-                                const { member, habits: memberHabits, completions: memberCompletions } = memberData;
-                                
-                                const weekCompletions = memberCompletions.filter((completion: any) => {
-                                  const completionDate = new Date(completion.date);
-                                  return completionDate >= weekStart && completionDate <= weekEnd && completion.completed;
-                                });
-                                
-                                const totalPossibleCompletions = memberHabits.length * 7; // 7 days per week
-                                const completionRate = totalPossibleCompletions > 0 ? 
-                                  (weekCompletions.length / totalPossibleCompletions) * 100 : 0;
-                                
-                                weekData[member.displayName] = Math.round(completionRate);
+                              const weekCompletions = memberCompletions.filter((completion: any) => {
+                                const completionDate = new Date(completion.date);
+                                return completionDate >= weekStart && completionDate <= weekEnd && completion.completed;
                               });
                               
-                              return weekData;
+                              const totalPossibleCompletions = memberHabits.length * 7; // 7 days per week
+                              const completionRate = totalPossibleCompletions > 0 ? 
+                                (weekCompletions.length / totalPossibleCompletions) * 100 : 0;
+                              
+                              weekData[member.displayName] = Math.round(completionRate);
                             });
-                          })()}
+                            
+                            return weekData;
+                          })}
                           margin={{ top: 5, right: 10, left: 10, bottom: 5 }}
                         >
                           <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -1138,32 +1126,28 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                   <div className="h-32">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart
-                        data={(() => {
-                          const quarterWeeks = getQuarterWeeks(currentQuarter);
+                        data={quarterWeeks.map((weekStart, index) => {
+                          const weekStartStr = weekStart.toISOString().split('T')[0];
                           
-                          return quarterWeeks.map((weekStart, index) => {
-                            const weekStartStr = weekStart.toISOString().split('T')[0];
-                            
-                            const weekData: any = {
-                              week: `W${index + 1}`,
-                              date: weekStartStr
-                            };
-                            
-                            // Calculate attendance rate for each selected pod member
-                            selectedChartMembers.forEach((memberId) => {
-                              const member = podMembers.find(m => m.id === memberId);
-                              if (member) {
-                                const memberAttendance = quarterlyAttendanceData.find(
-                                  a => a.podMemberId === memberId && a.weekStartDate === weekStartStr
-                                );
-                                // Attendance is binary: 1 if attended, 0 if not
-                                weekData[member.displayName] = memberAttendance?.attended ? 1 : 0;
-                              }
-                            });
-                            
-                            return weekData;
+                          const weekData: any = {
+                            week: `W${index + 1}`,
+                            date: weekStartStr
+                          };
+                          
+                          // Calculate attendance rate for each selected pod member
+                          selectedChartMembers.forEach((memberId) => {
+                            const member = podMembers.find(m => m.id === memberId);
+                            if (member) {
+                              const memberAttendance = quarterlyAttendanceData.find(
+                                a => a.podMemberId === memberId && a.weekStartDate === weekStartStr
+                              );
+                              // Attendance is binary: 1 if attended, 0 if not
+                              weekData[member.displayName] = memberAttendance?.attended ? 1 : 0;
+                            }
                           });
-                        })()}
+                          
+                          return weekData;
+                        })}
                         margin={{ top: 5, right: 10, left: 10, bottom: 5 }}
                       >
                         <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
