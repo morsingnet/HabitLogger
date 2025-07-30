@@ -1,76 +1,80 @@
-import { useState, useEffect } from "react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { useState, useCallback, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
+import { Check, ChevronLeft, ChevronRight, Plus, X, Target, Clock, Play, Pause, Square, TrendingUp, UserCheck, CalendarDays, FileText } from "lucide-react";
+import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
-import { apiRequest } from "@/lib/queryClient";
-import {
-  Check,
-  Plus,
-  X,
-  ChevronLeft,
-  ChevronRight,
-  CalendarDays,
-  Target,
-  FileText,
-  Clock,
-  Play,
-  Pause,
-  Square
-} from "lucide-react";
+import { isUnauthorizedError } from "@/lib/authUtils";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { 
+  formatDate, 
+  getWeekDates, 
+  getWeekRange, 
+  formatWeekTitle, 
+  getDayName, 
+  getShortDayName, 
+  getDateNumber 
+} from "@/lib/utils";
+import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit, Pod, PodMember, QuarterlyGoals, PodTimerSession, WeeklyAttendance } from "@shared/schema";
+
+function getQuarterFromDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = date.getMonth() + 1;
+  const quarter = Math.ceil(month / 3);
+  return `${year}-Q${quarter}`;
+}
+
+function getQuarterFromWeek(weekDates: Date[]): string {
+  return getQuarterFromDate(weekDates[0]);
+}
+
+function formatTime(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+}
+
+function getQuarterWeeks(quarter: string): Date[] {
+  const [year, q] = quarter.split('-Q');
+  const quarterNum = parseInt(q);
+  const startMonth = (quarterNum - 1) * 3;
+  
+  const quarterStart = new Date(parseInt(year), startMonth, 1);
+  const quarterEnd = new Date(parseInt(year), startMonth + 3, 0);
+  
+  const weeks: Date[] = [];
+  const current = new Date(quarterStart);
+  
+  current.setDate(1);
+  while (current.getDay() !== 1) {
+    current.setDate(current.getDate() + 1);
+  }
+  
+  while (current <= quarterEnd) {
+    weeks.push(new Date(current));
+    current.setDate(current.getDate() + 7);
+  }
+  
+  return weeks;
+}
 
 export default function HabitTracker() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const { toast } = useToast();
   
-  // State variables
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedPodId, setSelectedPodId] = useState<string>('');
   const [selectedMemberId, setSelectedMemberId] = useState<string>('');
-
-  // Get current week dates
-  const getWeekDates = (date: Date) => {
-    const startOfWeek = new Date(date);
-    startOfWeek.setDate(date.getDate() - date.getDay());
-    
-    const weekDates = [];
-    for (let i = 0; i < 7; i++) {
-      const date = new Date(startOfWeek);
-      date.setDate(startOfWeek.getDate() + i);
-      weekDates.push(date);
-    }
-    return weekDates;
-  };
+  const [selectedChartMembers, setSelectedChartMembers] = useState<string[]>([]);
 
   const weekDates = getWeekDates(currentDate);
-
-  // Format date helpers
-  const formatDate = (date: Date) => {
-    return date.toISOString().split('T')[0];
-  };
-
-  const getShortDayName = (date: Date) => {
-    return date.toLocaleDateString('en-US', { weekday: 'short' });
-  };
-
-  const getDateNumber = (date: Date) => {
-    return date.getDate();
-  };
-
-  const formatWeekTitle = (date: Date) => {
-    const weekStart = getWeekDates(date)[0];
-    const weekEnd = getWeekDates(date)[6];
-    const startMonth = weekStart.toLocaleDateString('en-US', { month: 'short' });
-    const endMonth = weekEnd.toLocaleDateString('en-US', { month: 'short' });
-    
-    if (startMonth === endMonth) {
-      return `${startMonth} ${weekStart.getDate()}-${weekEnd.getDate()}`;
-    } else {
-      return `${startMonth} ${weekStart.getDate()} - ${endMonth} ${weekEnd.getDate()}`;
-    }
-  };
+  const currentWeekStart = weekDates[0];
+  const currentQuarter = getQuarterFromWeek(weekDates);
 
   // Queries
   const { data: pods = [] } = useQuery({
@@ -88,16 +92,32 @@ export default function HabitTracker() {
   });
 
   const { data: completions = [], isLoading: completionsLoading } = useQuery({
-    queryKey: ['/api/habit-completions', selectedMemberId, weekDates[0], weekDates[6]],
+    queryKey: ['/api/habit-completions', selectedMemberId, currentWeekStart, weekDates[6]],
     enabled: !!selectedMemberId,
   });
 
   const { data: notes = [], isLoading: notesLoading } = useQuery({
-    queryKey: ['/api/daily-notes', selectedMemberId, weekDates[0], weekDates[6]],
+    queryKey: ['/api/daily-notes', selectedMemberId, currentWeekStart, weekDates[6]],
     enabled: !!selectedMemberId,
   });
 
-  // Set initial pod and member
+  const { data: quarterlyGoals } = useQuery({
+    queryKey: ['/api/quarterly-goals', selectedMemberId, currentQuarter],
+    enabled: !!selectedMemberId,
+  });
+
+  const { data: timerSession } = useQuery({
+    queryKey: ['/api/pod-timer', selectedPodId],
+    enabled: !!selectedPodId,
+    refetchInterval: 1000,
+  });
+
+  const { data: weeklyAttendance = [] } = useQuery({
+    queryKey: ['/api/weekly-attendance', selectedPodId, currentWeekStart],
+    enabled: !!selectedPodId,
+  });
+
+  // Set initial selections
   useEffect(() => {
     if (pods.length > 0 && !selectedPodId) {
       setSelectedPodId(pods[0].id);
@@ -109,6 +129,12 @@ export default function HabitTracker() {
       setSelectedMemberId(podMembers[0].id);
     }
   }, [podMembers, selectedMemberId]);
+
+  useEffect(() => {
+    if (podMembers.length > 0 && selectedChartMembers.length === 0) {
+      setSelectedChartMembers(podMembers.map(m => m.id));
+    }
+  }, [podMembers, selectedChartMembers.length]);
 
   // Week navigation
   const handlePreviousWeek = () => {
@@ -168,6 +194,74 @@ export default function HabitTracker() {
     },
   });
 
+  const updateGoalsMutation = useMutation({
+    mutationFn: async (goals: string) => {
+      return apiRequest(`/api/quarterly-goals`, {
+        method: 'POST',
+        body: {
+          memberId: selectedMemberId,
+          quarter: currentQuarter,
+          goals
+        },
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/quarterly-goals'] });
+    },
+  });
+
+  const startTimerMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest(`/api/pod-timer/start`, {
+        method: 'POST',
+        body: { podId: selectedPodId },
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/pod-timer'] });
+    },
+  });
+
+  const pauseTimerMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest(`/api/pod-timer/pause`, {
+        method: 'POST',
+        body: { podId: selectedPodId },
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/pod-timer'] });
+    },
+  });
+
+  const stopTimerMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest(`/api/pod-timer/stop`, {
+        method: 'POST',
+        body: { podId: selectedPodId },
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/pod-timer'] });
+    },
+  });
+
+  const updateAttendanceMutation = useMutation({
+    mutationFn: async ({ podMemberId, attended }: { podMemberId: string; attended: boolean }) => {
+      return apiRequest(`/api/weekly-attendance`, {
+        method: 'POST',
+        body: {
+          podMemberId,
+          weekStart: formatDate(currentWeekStart),
+          attended
+        },
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/weekly-attendance'] });
+    },
+  });
+
   const exportDataMutation = useMutation({
     mutationFn: async () => {
       const response = await fetch('/api/export', {
@@ -180,6 +274,21 @@ export default function HabitTracker() {
         throw new Error('Export failed');
       }
       return response.text();
+    },
+    onSuccess: (data) => {
+      const blob = new Blob([data], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `habit-data-${formatDate(new Date())}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast({
+        title: "Export Complete",
+        description: "Your habit data has been exported successfully.",
+      });
     },
   });
 
@@ -221,11 +330,23 @@ export default function HabitTracker() {
     const totalTarget = habits.reduce((sum, habit) => sum + (habit.weeklyTarget || 7), 0);
     const overallPercentage = totalTarget > 0 ? Math.round((totalCompleted / totalTarget) * 100) : 0;
     
+    let streak = 0;
+    for (let i = weekDates.length - 1; i >= 0; i--) {
+      const date = formatDate(weekDates[i]);
+      const dayCompletions = completions.filter(c => c.date === date && c.completed);
+      if (dayCompletions.length > 0) {
+        streak++;
+      } else {
+        break;
+      }
+    }
+    
     return {
       habitStats,
       totalCompleted,
       totalTarget,
-      overallPercentage
+      overallPercentage,
+      streak
     };
   };
 
@@ -238,6 +359,11 @@ export default function HabitTracker() {
           <div className="animate-pulse">
             <div className="h-8 bg-gray-200 rounded mb-4"></div>
             <div className="h-64 bg-gray-200 rounded mb-4"></div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              {[...Array(7)].map((_, i) => (
+                <div key={i} className="h-32 bg-gray-200 rounded"></div>
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -330,6 +456,153 @@ export default function HabitTracker() {
         </div>
       </header>
 
+      {/* Pod Timer and Attendance Section */}
+      {selectedMemberId && (
+        <div className="bg-gradient-to-r from-indigo-50 to-blue-50 border-b border-slate-200">
+          <div className="max-w-6xl mx-auto px-4 py-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Pod Timer */}
+              <Card className="bg-white/80 backdrop-blur-sm">
+                <CardContent className="p-4">
+                  <div className="flex items-center space-x-2 mb-3">
+                    <Clock className="w-5 h-5 text-blue-600" />
+                    <h3 className="font-semibold text-slate-900">Pod Timer</h3>
+                  </div>
+                  <p className="text-xs text-slate-600 mb-3">60 minutes split among {podMembers.length} members</p>
+                  
+                  <div className="space-y-3">
+                    <div className="text-center">
+                      {timerSession && timerSession.status !== 'stopped' ? (
+                        <div className="space-y-2">
+                          <div className="text-lg font-mono font-bold text-slate-900">
+                            {formatTime(timerSession.currentMemberRemainingTime)}
+                          </div>
+                          <div className="text-sm text-slate-600">
+                            Current: {podMembers.find(m => m.id === timerSession.currentMemberId)?.displayName}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {Math.floor(timerSession.timePerMember / 60)} min per member
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-lg font-mono font-bold text-slate-400">
+                          {formatTime(Math.floor(3600 / podMembers.length))}
+                        </div>
+                      )}
+                    </div>
+                    
+                    <div className="flex items-center space-x-2">
+                      {(!timerSession || timerSession.status === 'stopped') && (
+                        <Button
+                          size="sm"
+                          onClick={() => startTimerMutation.mutate()}
+                          disabled={startTimerMutation.isPending}
+                          className="flex items-center space-x-1"
+                        >
+                          <Play className="w-3 h-3" />
+                          <span>Start Timer</span>
+                        </Button>
+                      )}
+                      
+                      {timerSession?.status === 'running' && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => pauseTimerMutation.mutate()}
+                            disabled={pauseTimerMutation.isPending}
+                          >
+                            <Pause className="w-3 h-3" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => stopTimerMutation.mutate()}
+                            disabled={stopTimerMutation.isPending}
+                          >
+                            <Square className="w-3 h-3" />
+                          </Button>
+                        </>
+                      )}
+                      
+                      {timerSession?.status === 'paused' && (
+                        <>
+                          <Button
+                            size="sm"
+                            onClick={() => startTimerMutation.mutate()}
+                            disabled={startTimerMutation.isPending}
+                          >
+                            <Play className="w-3 h-3" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => stopTimerMutation.mutate()}
+                            disabled={stopTimerMutation.isPending}
+                          >
+                            <Square className="w-3 h-3" />
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Weekly Attendance */}
+              <Card className="bg-white/80 backdrop-blur-sm">
+                <CardContent className="p-4">
+                  <div className="flex items-center space-x-2 mb-3">
+                    <UserCheck className="w-5 h-5 text-green-600" />
+                    <h3 className="font-semibold text-slate-900">Weekly Attendance</h3>
+                  </div>
+                  <p className="text-xs text-slate-600 mb-3">
+                    Track attendance for {formatWeekTitle(currentDate)}
+                  </p>
+                  
+                  <div className="space-y-2">
+                    {podMembers.map((member) => {
+                      const attendance = weeklyAttendance.find(a => a.podMemberId === member.id);
+                      const isAttended = attendance?.attended || false;
+                      
+                      return (
+                        <div key={member.id} className="flex items-center justify-between">
+                          <span className="text-sm text-slate-700">
+                            {member.userId === user?.id ? "You" : member.displayName || `User ${member.id.slice(-4)}`}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant={isAttended ? "default" : "outline"}
+                            onClick={() => updateAttendanceMutation.mutate({
+                              podMemberId: member.id,
+                              attended: !isAttended
+                            })}
+                            disabled={updateAttendanceMutation.isPending}
+                            className={`h-6 px-2 text-xs ${isAttended ? 'bg-green-600 hover:bg-green-700' : ''}`}
+                          >
+                            {isAttended ? (
+                              <Check className="w-3 h-3" />
+                            ) : (
+                              <span>✓</span>
+                            )}
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  
+                  {weeklyAttendance.length > 0 && (
+                    <div className="mt-3 p-2 bg-slate-50 rounded text-xs text-slate-600">
+                      {weeklyAttendance.filter(a => a.attended).length}/{podMembers.length} present
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        </div>
+      )}
+
       <main className="max-w-6xl mx-auto px-4 py-8">
         {/* Week Navigation */}
         <div className="mb-4">
@@ -367,13 +640,19 @@ export default function HabitTracker() {
               <div className="flex items-center space-x-2 mb-3">
                 <Target className="w-4 h-4 text-indigo-600" />
                 <h3 className="font-semibold text-slate-900 text-sm">
-                  Q1 2025 Goals - {podMembers.find(m => m.id === selectedMemberId)?.displayName}
+                  {currentQuarter} Goals - {podMembers.find(m => m.id === selectedMemberId)?.displayName}
                 </h3>
               </div>
               <Textarea
+                value={quarterlyGoals?.goals || ''}
+                onChange={(e) => updateGoalsMutation.mutate(e.target.value)}
                 placeholder="Enter your quarterly goals and aspirations..."
                 className="min-h-16 text-sm"
+                disabled={updateGoalsMutation.isPending}
               />
+              {updateGoalsMutation.isPending && (
+                <div className="text-xs text-slate-500 mt-1">Saving...</div>
+              )}
             </CardContent>
           </Card>
         )}
@@ -445,6 +724,13 @@ export default function HabitTracker() {
                             }
                           }}
                         />
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 w-6 p-0 text-slate-400 hover:text-red-500"
+                        >
+                          <X className="w-3 h-3" />
+                        </Button>
                       </div>
 
                       {/* Weekly Target Cell */}
