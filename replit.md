@@ -119,6 +119,17 @@ The application uses optimistic updates for habit completions and implements pro
 
 ## Recent Changes
 
+- **January 30, 2025**: Added weekly progress chart and sample data
+  - Added Recharts-powered line chart below quarterly goals showing weekly completion rates
+  - Chart dynamically updates based on selected week's quarter
+  - Added comprehensive sample data for "Christian's Pod" with 4 members:
+    * Christian (79.9% completion rate): Morning exercise, reading, meditation, hydration
+    * Sarah (89.7% completion rate): Yoga, journaling, walking, no sugar diet
+    * Mike (64.7% completion rate): Gym workouts, coding practice, sleep hygiene, reduced social media
+    * Emma (54.6% completion rate): Running training, Spanish learning, cooking, family calls
+  - Generated realistic Q3 2025 habit completion data (1,472 records) with varying success patterns
+  - Added quarterly goals and daily notes for all pod members
+
 - **January 29, 2025**: Added quarterly goals and pod timer functionality
   - Implemented quarterly goals system with database schema and API routes
   - Added quarterly goals UI section showing current quarter (2025-Q1) with editable text area
