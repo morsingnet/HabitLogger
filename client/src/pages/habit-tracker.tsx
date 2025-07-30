@@ -892,7 +892,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
       {selectedMemberId && (
         <div className="bg-gradient-to-r from-indigo-50 to-blue-50 border-b border-slate-200">
           <div className="max-w-6xl mx-auto px-4 py-4">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Quarterly Goals */}
               <Card className="bg-white/80 backdrop-blur-sm">
                 <CardContent className="p-4">
@@ -1071,149 +1071,152 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                 </CardContent>
               </Card>
 
-              {/* Pod Timer */}
-              <Card className="bg-white/80 backdrop-blur-sm">
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center space-x-2">
-                      <Clock className="w-5 h-5 text-orange-600" />
-                      <h3 className="font-semibold text-slate-900">Pod Timer</h3>
-                    </div>
-                    {timerSession && (
-                      <div className="text-lg font-mono font-bold text-slate-900">
-                        {formatTime(timerSession.remainingSeconds || 0)}
-                        <div className="text-xs text-slate-500">
-                          Status: {timerSession.status} | Remaining: {timerSession.remainingSeconds}s
-                        </div>
+              {/* Pod Timer and Weekly Attendance */}
+              <div className="space-y-4">
+                {/* Pod Timer */}
+                <Card className="bg-white/80 backdrop-blur-sm">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center space-x-2">
+                        <Clock className="w-5 h-5 text-orange-600" />
+                        <h3 className="font-semibold text-slate-900">Pod Timer</h3>
                       </div>
-                    )}
-                  </div>
-                  
-                  <div className="flex items-center justify-between">
-                    <div className="text-sm text-slate-600">
-                      {podMembers.length > 0 && (
-                        <>
-                          {Math.floor(60 / podMembers.length)} min per person
-                        </>
+                      {timerSession && (
+                        <div className="text-lg font-mono font-bold text-slate-900">
+                          {formatTime(timerSession.remainingSeconds || 0)}
+                          <div className="text-xs text-slate-500">
+                            Status: {timerSession.status} | Remaining: {timerSession.remainingSeconds}s
+                          </div>
+                        </div>
                       )}
                     </div>
                     
-                    <div className="flex items-center space-x-2">
-                      {(!timerSession || timerSession.status === 'stopped') && (
-                        <Button
-                          size="sm"
-                          onClick={() => startTimerMutation.mutate()}
-                          disabled={startTimerMutation.isPending}
-                          className="flex items-center space-x-1"
-                        >
-                          <Play className="w-3 h-3" />
-                          <span>Start Timer</span>
-                        </Button>
-                      )}
+                    <div className="flex items-center justify-between">
+                      <div className="text-sm text-slate-600">
+                        {podMembers.length > 0 && (
+                          <>
+                            {Math.floor(60 / podMembers.length)} min per person
+                          </>
+                        )}
+                      </div>
                       
-                      {timerSession?.status === 'running' && (
-                        <>
+                      <div className="flex items-center space-x-2">
+                        {(!timerSession || timerSession.status === 'stopped') && (
                           <Button
                             size="sm"
-                            variant="outline"
-                            onClick={() => pauseTimerMutation.mutate()}
-                            disabled={pauseTimerMutation.isPending}
-                          >
-                            <Pause className="w-3 h-3" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => stopTimerMutation.mutate()}
-                            disabled={stopTimerMutation.isPending}
-                          >
-                            <Square className="w-3 h-3" />
-                          </Button>
-                        </>
-                      )}
-                      
-                      {timerSession?.status === 'paused' && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="outline"
                             onClick={() => startTimerMutation.mutate()}
                             disabled={startTimerMutation.isPending}
+                            className="flex items-center space-x-1"
                           >
                             <Play className="w-3 h-3" />
+                            <span>Start Timer</span>
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => stopTimerMutation.mutate()}
-                            disabled={stopTimerMutation.isPending}
-                          >
-                            <Square className="w-3 h-3" />
-                          </Button>
-                        </>
-                      )}
+                        )}
+                        
+                        {timerSession?.status === 'running' && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => pauseTimerMutation.mutate()}
+                              disabled={pauseTimerMutation.isPending}
+                            >
+                              <Pause className="w-3 h-3" />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => stopTimerMutation.mutate()}
+                              disabled={stopTimerMutation.isPending}
+                            >
+                              <Square className="w-3 h-3" />
+                            </Button>
+                          </>
+                        )}
+                        
+                        {timerSession?.status === 'paused' && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => startTimerMutation.mutate()}
+                              disabled={startTimerMutation.isPending}
+                            >
+                              <Play className="w-3 h-3" />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => stopTimerMutation.mutate()}
+                              disabled={stopTimerMutation.isPending}
+                            >
+                              <Square className="w-3 h-3" />
+                            </Button>
+                          </>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </CardContent>
-              </Card>
+                  </CardContent>
+                </Card>
 
-              {/* Weekly Attendance */}
-              <Card className="bg-white/80 backdrop-blur-sm">
-                <CardContent className="p-4">
-                  <div className="flex items-center space-x-2 mb-3">
-                    <UserCheck className="w-5 h-5 text-blue-600" />
-                    <h3 className="font-semibold text-slate-900">
-                      Weekly Attendance
-                    </h3>
-                  </div>
-                  <p className="text-xs text-slate-600 mb-3">Mark sync meeting attendance</p>
-                  
-                  <div className="space-y-2">
-                    {podMembers.map((member) => {
-                      const memberAttendance = weeklyAttendance.find(
-                        a => a.podMemberId === member.id && a.weekStartDate === currentWeekStart
-                      );
-                      const isAttended = memberAttendance?.attended || false;
-                      
-                      return (
-                        <div key={member.id} className="flex items-center justify-between p-2 border border-slate-200 rounded text-sm">
-                          <div className="flex items-center space-x-2">
-                            <div className="w-6 h-6 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center text-white text-xs font-medium">
-                              {member.displayName.charAt(0).toUpperCase()}
-                            </div>
-                            <span className="font-medium text-slate-900 truncate">
-                              {member.displayName}
-                            </span>
-                          </div>
-                          
-                          <Button
-                            size="sm"
-                            variant={isAttended ? "default" : "outline"}
-                            onClick={() => updateAttendanceMutation.mutate({
-                              podMemberId: member.id,
-                              attended: !isAttended
-                            })}
-                            disabled={updateAttendanceMutation.isPending}
-                            className={`h-6 px-2 text-xs ${isAttended ? 'bg-green-600 hover:bg-green-700' : ''}`}
-                          >
-                            {isAttended ? (
-                              <Check className="w-3 h-3" />
-                            ) : (
-                              <span>✓</span>
-                            )}
-                          </Button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  
-                  {weeklyAttendance.length > 0 && (
-                    <div className="mt-3 p-2 bg-slate-50 rounded text-xs text-slate-600">
-                      {weeklyAttendance.filter(a => a.attended).length}/{podMembers.length} present
+                {/* Weekly Attendance */}
+                <Card className="bg-white/80 backdrop-blur-sm">
+                  <CardContent className="p-4">
+                    <div className="flex items-center space-x-2 mb-3">
+                      <UserCheck className="w-5 h-5 text-blue-600" />
+                      <h3 className="font-semibold text-slate-900">
+                        Weekly Attendance
+                      </h3>
                     </div>
-                  )}
-                </CardContent>
-              </Card>
+                    <p className="text-xs text-slate-600 mb-3">Mark sync meeting attendance</p>
+                    
+                    <div className="space-y-2">
+                      {podMembers.map((member) => {
+                        const memberAttendance = weeklyAttendance.find(
+                          a => a.podMemberId === member.id && a.weekStartDate === currentWeekStart
+                        );
+                        const isAttended = memberAttendance?.attended || false;
+                        
+                        return (
+                          <div key={member.id} className="flex items-center justify-between p-2 border border-slate-200 rounded text-sm">
+                            <div className="flex items-center space-x-2">
+                              <div className="w-6 h-6 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center text-white text-xs font-medium">
+                                {member.displayName.charAt(0).toUpperCase()}
+                              </div>
+                              <span className="font-medium text-slate-900 truncate">
+                                {member.displayName}
+                              </span>
+                            </div>
+                            
+                            <Button
+                              size="sm"
+                              variant={isAttended ? "default" : "outline"}
+                              onClick={() => updateAttendanceMutation.mutate({
+                                podMemberId: member.id,
+                                attended: !isAttended
+                              })}
+                              disabled={updateAttendanceMutation.isPending}
+                              className={`h-6 px-2 text-xs ${isAttended ? 'bg-green-600 hover:bg-green-700' : ''}`}
+                            >
+                              {isAttended ? (
+                                <Check className="w-3 h-3" />
+                              ) : (
+                                <span>✓</span>
+                              )}
+                            </Button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    
+                    {weeklyAttendance.length > 0 && (
+                      <div className="mt-3 p-2 bg-slate-50 rounded text-xs text-slate-600">
+                        {weeklyAttendance.filter(a => a.attended).length}/{podMembers.length} present
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
             </div>
           </div>
         </div>
