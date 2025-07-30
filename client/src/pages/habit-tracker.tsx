@@ -931,7 +931,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                     <div className="flex items-center justify-between mb-3">
                       <div className="flex items-center space-x-2">
                         <TrendingUp className="w-4 h-4 text-green-600" />
-                        <h4 className="text-sm font-medium text-slate-700">Pod Progress for {currentQuarter}</h4>
+                        <h4 className="text-sm font-medium text-slate-700">Weekly Score for {currentQuarter}</h4>
                       </div>
                       
                       {/* Member Selection for Chart */}
