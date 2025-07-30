@@ -1,10 +1,11 @@
 import { useState, useCallback, useEffect } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import { Check, ChevronLeft, ChevronRight, Plus, X, Target, Clock, Play, Pause, Square, TrendingUp, UserCheck, CalendarDays, FileText } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users, Target, Clock, Play, Pause, Square, TrendingUp, UserCheck } from "lucide-react";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -23,12 +24,14 @@ import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit, Pod, PodMem
 
 function getQuarterFromDate(date: Date): string {
   const year = date.getFullYear();
-  const month = date.getMonth() + 1;
+  const month = date.getMonth() + 1; // getMonth() is 0-indexed
   const quarter = Math.ceil(month / 3);
   return `${year}-Q${quarter}`;
 }
 
 function getQuarterFromWeek(weekDates: Date[]): string {
+  // Take the first date of the week to determine the quarter
+  // This handles cases where a week spans two quarters
   return getQuarterFromDate(weekDates[0]);
 }
 
@@ -46,14 +49,17 @@ function getQuarterWeeks(quarter: string): Date[] {
   const quarterStart = new Date(parseInt(year), startMonth, 1);
   const quarterEnd = new Date(parseInt(year), startMonth + 3, 0);
   
+  // Get all Monday dates for the quarter
   const weeks: Date[] = [];
   const current = new Date(quarterStart);
   
+  // Find first Monday of the quarter
   current.setDate(1);
   while (current.getDay() !== 1) {
     current.setDate(current.getDate() + 1);
   }
   
+  // Collect all Mondays until quarter end
   while (current <= quarterEnd) {
     weeks.push(new Date(current));
     current.setDate(current.getDate() + 7);
@@ -63,260 +69,701 @@ function getQuarterWeeks(quarter: string): Date[] {
 }
 
 export default function HabitTracker() {
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-  
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [selectedPodId, setSelectedPodId] = useState<string>('');
-  const [selectedMemberId, setSelectedMemberId] = useState<string>('');
+  const [selectedPodId, setSelectedPodId] = useState<string>("");
+  const [selectedMemberId, setSelectedMemberId] = useState<string>("");
   const [selectedChartMembers, setSelectedChartMembers] = useState<string[]>([]);
+  const [showAttendanceModal, setShowAttendanceModal] = useState(false);
+  const { toast } = useToast();
+  const { user, isAuthenticated, isLoading } = useAuth();
+  
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      toast({
+        title: "Unauthorized",
+        description: "You are logged out. Logging in again...",
+        variant: "destructive",
+      });
+      setTimeout(() => {
+        window.location.href = "/api/login";
+      }, 500);
+      return;
+    }
+  }, [isAuthenticated, isLoading, toast]);
 
   const weekDates = getWeekDates(currentDate);
-  const currentWeekStart = weekDates[0];
+  const weekRange = getWeekRange(currentDate);
   const currentQuarter = getQuarterFromWeek(weekDates);
+  
+  // Get Monday of current week for attendance tracking
+  const getMonday = (date: Date) => {
+    const d = new Date(date);
+    const day = d.getDay();
+    const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+    return new Date(d.setDate(diff));
+  };
+  
+  const currentWeekStart = formatDate(getMonday(currentDate));
 
-  // Queries
-  const { data: pods = [] } = useQuery({
-    queryKey: ['/api/pods'],
+  // Fetch user's pods
+  const { data: pods = [], isLoading: podsLoading } = useQuery<Pod[]>({
+    queryKey: ["/api/pods"],
+    enabled: isAuthenticated,
   });
 
-  const { data: podMembers = [] } = useQuery({
-    queryKey: ['/api/pod-members', selectedPodId],
-    enabled: !!selectedPodId,
+  // Fetch pod members for selected pod
+  const { data: podMembers = [], isLoading: membersLoading } = useQuery<PodMember[]>({
+    queryKey: ["/api/pods", selectedPodId, "members"],
+    queryFn: async () => {
+      const response = await fetch(`/api/pods/${selectedPodId}/members`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId,
   });
 
-  const { data: habits = [], isLoading: habitsLoading } = useQuery({
-    queryKey: ['/api/habits', selectedMemberId],
-    enabled: !!selectedMemberId,
+  // Fetch habits for selected member
+  const { data: habits = [], isLoading: habitsLoading } = useQuery<Habit[]>({
+    queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits"],
+    queryFn: async () => {
+      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/habits`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId,
   });
 
-  const { data: completions = [], isLoading: completionsLoading } = useQuery({
-    queryKey: ['/api/habit-completions', selectedMemberId, currentWeekStart, weekDates[6]],
-    enabled: !!selectedMemberId,
+  // Get quarter date range for fetching completions
+  const quarterWeeks = getQuarterWeeks(currentQuarter);
+  const quarterStart = quarterWeeks.length > 0 ? quarterWeeks[0] : new Date();
+  const quarterEnd = quarterWeeks.length > 0 ? 
+    new Date(quarterWeeks[quarterWeeks.length - 1].getTime() + 6 * 24 * 60 * 60 * 1000) : new Date();
+  
+  // Fetch habit completions for selected chart members for the entire quarter (for progress chart)
+  const { data: allMembersQuarterData = [], isLoading: quarterCompletionsLoading } = useQuery<any[]>({
+    queryKey: ["/api/pods", selectedPodId, "quarter-progress", currentQuarter, selectedChartMembers],
+    queryFn: async () => {
+      if (!podMembers.length || selectedChartMembers.length === 0) return [];
+      
+      const startDate = quarterStart.toISOString().split('T')[0];
+      const endDate = quarterEnd.toISOString().split('T')[0];
+      
+      // Fetch data only for selected chart members
+      const selectedMembers = podMembers.filter(member => selectedChartMembers.includes(member.id));
+      const memberDataPromises = selectedMembers.map(async (member) => {
+        const [habitsResponse, completionsResponse] = await Promise.all([
+          fetch(`/api/pods/${selectedPodId}/members/${member.id}/habits`, {
+            credentials: 'include'
+          }),
+          fetch(`/api/pods/${selectedPodId}/members/${member.id}/habit-completions?startDate=${startDate}&endDate=${endDate}`, {
+            credentials: 'include'
+          })
+        ]);
+        
+        if (!habitsResponse.ok || !completionsResponse.ok) {
+          throw new Error('Failed to fetch member data');
+        }
+        
+        const habits = await habitsResponse.json();
+        const completions = await completionsResponse.json();
+        
+        return {
+          member,
+          habits,
+          completions
+        };
+      });
+      
+      return await Promise.all(memberDataPromises);
+    },
+    enabled: isAuthenticated && !!selectedPodId && podMembers.length > 0 && selectedChartMembers.length > 0,
   });
 
-  const { data: notes = [], isLoading: notesLoading } = useQuery({
-    queryKey: ['/api/daily-notes', selectedMemberId, currentWeekStart, weekDates[6]],
-    enabled: !!selectedMemberId,
+  // Fetch habit completions for the current week (for weekly view)
+  const { data: completions = [], isLoading: completionsLoading } = useQuery<HabitCompletion[]>({
+    queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habit-completions", weekRange.start, weekRange.end],
+    queryFn: async () => {
+      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/habit-completions?startDate=${weekRange.start}&endDate=${weekRange.end}`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId,
   });
 
-  const { data: quarterlyGoals } = useQuery({
-    queryKey: ['/api/quarterly-goals', selectedMemberId, currentQuarter],
-    enabled: !!selectedMemberId,
+  // Fetch daily notes for the week
+  const { data: notes = [], isLoading: notesLoading } = useQuery<DailyNotes[]>({
+    queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "daily-notes", weekRange.start, weekRange.end],
+    queryFn: async () => {
+      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/daily-notes?startDate=${weekRange.start}&endDate=${weekRange.end}`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId,
   });
 
-  const { data: timerSession } = useQuery({
-    queryKey: ['/api/pod-timer', selectedPodId],
-    enabled: !!selectedPodId,
-    refetchInterval: 1000,
+  // Fetch quarterly goals for the selected member
+  const { data: quarterlyGoals } = useQuery<QuarterlyGoals>({
+    queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "goals", currentQuarter],
+    queryFn: async () => {
+      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/goals/${currentQuarter}`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId,
   });
 
-  const { data: weeklyAttendance = [] } = useQuery({
-    queryKey: ['/api/weekly-attendance', selectedPodId, currentWeekStart],
-    enabled: !!selectedPodId,
+  // Fetch pod timer session
+  const { data: timerSession } = useQuery<PodTimerSession>({
+    queryKey: ["/api/pods", selectedPodId, "timer"],
+    queryFn: async () => {
+      const response = await fetch(`/api/pods/${selectedPodId}/timer`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        if (response.status === 404) return null; // No timer session yet
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId,
+    refetchInterval: 1000, // Always poll every second to show live countdown
   });
 
-  // Set initial selections
+  // Fetch weekly attendance for pod members (current week only)
+  const { data: weeklyAttendance = [], isLoading: attendanceLoading } = useQuery<WeeklyAttendance[]>({
+    queryKey: ["/api/pods", selectedPodId, "attendance", currentWeekStart],
+    queryFn: async () => {
+      const response = await fetch(`/api/pods/${selectedPodId}/attendance?startDate=${currentWeekStart}&endDate=${currentWeekStart}`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId,
+  });
+
+  // Fetch quarterly attendance data for the chart
+  const { data: quarterlyAttendanceData = [], isLoading: quarterlyAttendanceLoading } = useQuery<WeeklyAttendance[]>({
+    queryKey: ["/api/pods", selectedPodId, "quarterly-attendance", currentQuarter],
+    queryFn: async () => {
+      if (!podMembers.length) return [];
+      
+      const startDate = quarterStart.toISOString().split('T')[0];
+      const endDate = quarterEnd.toISOString().split('T')[0];
+      
+      const response = await fetch(`/api/pods/${selectedPodId}/attendance?startDate=${startDate}&endDate=${endDate}`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId && podMembers.length > 0,
+  });
+
+  // Auto-select first pod and current user as default member
   useEffect(() => {
     if (pods.length > 0 && !selectedPodId) {
       setSelectedPodId(pods[0].id);
     }
   }, [pods, selectedPodId]);
 
+  // Reset member selection when pod changes
   useEffect(() => {
-    if (podMembers.length > 0 && !selectedMemberId) {
-      setSelectedMemberId(podMembers[0].id);
+    if (selectedPodId) {
+      setSelectedMemberId("");
     }
-  }, [podMembers, selectedMemberId]);
+  }, [selectedPodId]);
 
   useEffect(() => {
-    if (podMembers.length > 0 && selectedChartMembers.length === 0) {
-      setSelectedChartMembers(podMembers.map(m => m.id));
+    if (podMembers.length > 0 && !selectedMemberId && user) {
+      // Find current user in pod members or select first member
+      const currentUserMember = podMembers.find(member => member.userId === user.id);
+      const selectedId = currentUserMember?.id || podMembers[0].id;
+      setSelectedMemberId(selectedId);
+      
+      // Default chart to show only current user
+      if (selectedChartMembers.length === 0) {
+        setSelectedChartMembers([selectedId]);
+      }
     }
-  }, [podMembers, selectedChartMembers.length]);
+  }, [podMembers, selectedMemberId, user, selectedChartMembers.length]);
 
-  // Week navigation
-  const handlePreviousWeek = () => {
-    const newDate = new Date(currentDate);
-    newDate.setDate(currentDate.getDate() - 7);
-    setCurrentDate(newDate);
-  };
-
-  const handleNextWeek = () => {
-    const newDate = new Date(currentDate);
-    newDate.setDate(currentDate.getDate() + 7);
-    setCurrentDate(newDate);
-  };
-
-  // Mutations
-  const toggleCompletionMutation = useMutation({
-    mutationFn: async ({ habitId, date }: { habitId: string; date: Date }) => {
-      return apiRequest(`/api/habit-completions`, {
-        method: 'POST',
-        body: {
-          habitId,
-          date: formatDate(date),
-          memberId: selectedMemberId
-        },
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/habit-completions'] });
-    },
-  });
-
-  const addHabitMutation = useMutation({
-    mutationFn: async () => {
-      return apiRequest(`/api/habits`, {
-        method: 'POST',
-        body: {
-          name: 'New Habit',
-          memberId: selectedMemberId,
-          weeklyTarget: 7
-        },
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/habits'] });
-    },
-  });
-
+  // Update habit mutation
   const updateHabitMutation = useMutation({
-    mutationFn: async ({ id, name }: { id: string; name: string }) => {
-      return apiRequest(`/api/habits/${id}`, {
-        method: 'PATCH',
-        body: { name },
-      });
+    mutationFn: async ({ id, updates }: { id: number; updates: UpdateHabit }) => {
+      const response = await apiRequest("PATCH", `/api/habits/${id}`, updates);
+      return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/habits'] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits"] });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to update habit",
+        variant: "destructive",
+      });
     },
   });
 
+  // Create habit mutation
+  const createHabitMutation = useMutation({
+    mutationFn: async ({ name, weeklyTarget }: { name: string; weeklyTarget: number }) => {
+      const response = await apiRequest("POST", `/api/pods/${selectedPodId}/members/${selectedMemberId}/habits`, { name, weeklyTarget });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits"] });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to create habit",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete habit mutation
+  const deleteHabitMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const response = await apiRequest("DELETE", `/api/habits/${id}`, {});
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits"] });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to delete habit",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Toggle habit completion mutation
+  const toggleHabitMutation = useMutation({
+    mutationFn: async ({ habitId, date, completed }: { habitId: number; date: string; completed: boolean }) => {
+      const response = await apiRequest("POST", "/api/habit-completions", {
+        habitId,
+        date,
+        completed,
+      });
+      return response.json();
+    },
+    onMutate: async ({ habitId, date, completed }) => {
+      // Cancel outgoing refetches
+      const queryKey = ["/api/pods", selectedPodId, "members", selectedMemberId, "habit-completions", weekRange.start, weekRange.end];
+      await queryClient.cancelQueries({ queryKey });
+      
+      // Snapshot the previous value
+      const previousCompletions = queryClient.getQueryData(queryKey);
+      
+      // Optimistically update to the new value
+      queryClient.setQueryData(queryKey, (old: HabitCompletion[] = []) => {
+        const existingIndex = old.findIndex(c => c.habitId === habitId && c.date === date);
+        if (existingIndex >= 0) {
+          // Update existing completion
+          const updated = [...old];
+          updated[existingIndex] = { ...updated[existingIndex], completed };
+          return updated;
+        } else {
+          // Add new completion
+          return [...old, { id: Date.now(), habitId, date, completed }];
+        }
+      });
+      
+      return { previousCompletions };
+    },
+    onError: (err, variables, context) => {
+      // If the mutation fails, use the context returned from onMutate to roll back
+      const queryKey = ["/api/pods", selectedPodId, "members", selectedMemberId, "habit-completions", weekRange.start, weekRange.end];
+      if (context?.previousCompletions) {
+        queryClient.setQueryData(queryKey, context.previousCompletions);
+      }
+      toast({
+        title: "Error",
+        description: "Failed to update habit completion",
+        variant: "destructive",
+      });
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habit-completions", weekRange.start, weekRange.end] });
+    },
+  });
+
+  // Save daily notes mutation
+  const saveNotesMutation = useMutation({
+    mutationFn: async ({ date, notes }: { date: string; notes: string }) => {
+      const response = await apiRequest("POST", "/api/daily-notes", {
+        date,
+        notes,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "daily-notes", weekRange.start, weekRange.end] });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to save notes",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Export data mutation
+  const exportDataMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch(`/api/export?startDate=${weekRange.start}&endDate=${weekRange.end}&podId=${selectedPodId}&memberId=${selectedMemberId}`, {
+        credentials: "include",
+      });
+      if (!response.ok) throw new Error("Export failed");
+      return response.json();
+    },
+    onSuccess: (data) => {
+      const exportText = `
+HABIT TRACKER WEEKLY REPORT
+Week: ${data.week}
+
+HABIT COMPLETION SUMMARY:
+${data.habits.map((habit: any) => 
+  `• ${habit.name}: ${habit.completedDays}/${habit.totalDays} days (${habit.completionRate}%)`
+).join('\n')}
+
+DAILY NOTES:
+${data.dailyNotes.map((note: any) => 
+  note.notes ? `${note.date}: ${note.notes}` : ''
+).filter(Boolean).join('\n')}
+
+WEEKLY SUMMARY:
+• Total Habits: ${data.summary.totalHabits}
+• Total Completions: ${data.summary.totalCompletions}/${data.summary.totalPossible}
+• Overall Completion Rate: ${data.summary.overallCompletionRate}%
+
+This data is ready for analysis by ChatGPT to provide insights on habit patterns, consistency, and recommendations for improvement.
+      `.trim();
+      
+      // Copy to clipboard
+      navigator.clipboard.writeText(exportText).then(() => {
+        toast({
+          title: "Export Successful",
+          description: "Habit data copied to clipboard! You can now paste it into ChatGPT for analysis.",
+        });
+      }).catch(() => {
+        // Fallback: download as file
+        const blob = new Blob([exportText], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `habit-tracker-${weekRange.start}-to-${weekRange.end}.txt`;
+        a.click();
+        URL.revokeObjectURL(url);
+        
+        toast({
+          title: "Export Successful",
+          description: "Habit data downloaded as file for ChatGPT analysis.",
+        });
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to export data",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update quarterly goals mutation
   const updateGoalsMutation = useMutation({
     mutationFn: async (goals: string) => {
-      return apiRequest(`/api/quarterly-goals`, {
-        method: 'POST',
-        body: {
-          memberId: selectedMemberId,
-          quarter: currentQuarter,
-          goals
-        },
+      const response = await apiRequest("POST", "/api/quarterly-goals", {
+        podMemberId: selectedMemberId,
+        quarter: currentQuarter,
+        goals,
       });
+      return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/quarterly-goals'] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "goals", currentQuarter] });
+      toast({
+        title: "Success",
+        description: "Quarterly goals updated successfully",
+      });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to update quarterly goals",
+        variant: "destructive",
+      });
     },
   });
 
+  // Timer mutations
   const startTimerMutation = useMutation({
     mutationFn: async () => {
-      return apiRequest(`/api/pod-timer/start`, {
-        method: 'POST',
-        body: { podId: selectedPodId },
-      });
+      const response = await apiRequest("POST", `/api/pods/${selectedPodId}/timer/start`, {});
+      return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/pod-timer'] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "timer"] });
+      toast({ title: "Timer started successfully" });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized", 
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to start timer",
+        variant: "destructive",
+      });
     },
   });
 
   const pauseTimerMutation = useMutation({
     mutationFn: async () => {
-      return apiRequest(`/api/pod-timer/pause`, {
-        method: 'POST',
-        body: { podId: selectedPodId },
-      });
+      const response = await apiRequest("POST", `/api/pods/${selectedPodId}/timer/pause`, {});
+      return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/pod-timer'] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "timer"] });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to pause timer",
+        variant: "destructive",
+      });
     },
   });
 
   const stopTimerMutation = useMutation({
     mutationFn: async () => {
-      return apiRequest(`/api/pod-timer/stop`, {
-        method: 'POST',
-        body: { podId: selectedPodId },
-      });
+      const response = await apiRequest("POST", `/api/pods/${selectedPodId}/timer/stop`, {});
+      return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/pod-timer'] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "timer"] });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to stop timer",
+        variant: "destructive",
+      });
     },
   });
 
+  // Mutation for updating attendance
   const updateAttendanceMutation = useMutation({
     mutationFn: async ({ podMemberId, attended }: { podMemberId: string; attended: boolean }) => {
-      return apiRequest(`/api/weekly-attendance`, {
-        method: 'POST',
-        body: {
-          podMemberId,
-          weekStart: formatDate(currentWeekStart),
-          attended
-        },
+      const response = await apiRequest("POST", `/api/pods/${selectedPodId}/members/${podMemberId}/attendance`, {
+        podMemberId,
+        weekStartDate: currentWeekStart,
+        attended,
       });
+      return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/weekly-attendance'] });
-    },
-  });
-
-  const exportDataMutation = useMutation({
-    mutationFn: async () => {
-      const response = await fetch('/api/export', {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-      if (!response.ok) {
-        throw new Error('Export failed');
-      }
-      return response.text();
-    },
-    onSuccess: (data) => {
-      const blob = new Blob([data], { type: 'text/plain' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `habit-data-${formatDate(new Date())}.txt`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "attendance", currentWeekStart] });
       toast({
-        title: "Export Complete",
-        description: "Your habit data has been exported successfully.",
+        title: "Attendance updated",
+        description: "Member attendance has been updated for this week.",
+      });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      console.error("Error updating attendance:", error);
+      toast({
+        title: "Error updating attendance",
+        description: "Failed to update attendance",
+        variant: "destructive",
       });
     },
   });
 
-  // Event handlers
-  const handleToggleCompletion = (habitId: string, date: Date) => {
-    toggleCompletionMutation.mutate({ habitId, date });
+  const handlePreviousWeek = () => {
+    const newDate = new Date(currentDate);
+    newDate.setDate(newDate.getDate() - 7);
+    setCurrentDate(newDate);
   };
+
+  const handleNextWeek = () => {
+    const newDate = new Date(currentDate);
+    newDate.setDate(newDate.getDate() + 7);
+    setCurrentDate(newDate);
+  };
+
+  const handleHabitNameChange = useCallback((habitId: number, name: string) => {
+    updateHabitMutation.mutate({ id: habitId, updates: { name } });
+  }, [updateHabitMutation]);
+
+  const handleWeeklyTargetChange = useCallback((habitId: number, weeklyTarget: number) => {
+    updateHabitMutation.mutate({ id: habitId, updates: { weeklyTarget } });
+  }, [updateHabitMutation]);
 
   const handleAddHabit = () => {
-    addHabitMutation.mutate();
+    const name = prompt("Enter habit name:");
+    if (name) {
+      createHabitMutation.mutate({ name, weeklyTarget: 7 });
+    }
   };
 
-  const handleHabitNameChange = (id: string, name: string) => {
-    updateHabitMutation.mutate({ id, name });
+  const handleDeleteHabit = (habitId: number) => {
+    if (confirm("Are you sure you want to delete this habit?")) {
+      deleteHabitMutation.mutate(habitId);
+    }
   };
 
-  const openChatGPTExport = () => {
-    exportDataMutation.mutate();
+  const handleToggleHabit = (habitId: number, date: string) => {
+    const existingCompletion = completions.find(
+      c => c.habitId === habitId && c.date === date
+    );
+    const newCompleted = !existingCompletion?.completed;
+    
+    toggleHabitMutation.mutate({
+      habitId,
+      date,
+      completed: newCompleted,
+    });
   };
 
-  // Calculate stats
+  const handleNotesChange = useCallback((date: string, notes: string) => {
+    saveNotesMutation.mutate({ date, notes });
+  }, [saveNotesMutation]);
+
+  const isHabitCompleted = (habitId: number, date: string): boolean => {
+    const completion = completions.find(
+      c => c.habitId === habitId && c.date === date
+    );
+    return completion?.completed || false;
+  };
+
+  const getNotesForDate = (date: string): string => {
+    const note = notes.find(n => n.date === date);
+    return note?.notes || "";
+  };
+
   const calculateStats = () => {
-    const habitStats = habits.map((habit) => {
+    const habitStats = habits.map(habit => {
       const habitCompletions = completions.filter(c => c.habitId === habit.id && c.completed);
-      const target = habit.weeklyTarget || 7;
       const completed = habitCompletions.length;
+      const target = habit.weeklyTarget || 7;
       const percentage = target > 0 ? Math.round((completed / target) * 100) : 0;
-      
       return {
         id: habit.id,
         name: habit.name,
@@ -330,6 +777,7 @@ export default function HabitTracker() {
     const totalTarget = habits.reduce((sum, habit) => sum + (habit.weeklyTarget || 7), 0);
     const overallPercentage = totalTarget > 0 ? Math.round((totalCompleted / totalTarget) * 100) : 0;
     
+    // Calculate streak (simplified - consecutive days with at least one habit completed)
     let streak = 0;
     for (let i = weekDates.length - 1; i >= 0; i--) {
       const date = formatDate(weekDates[i]);
@@ -405,199 +853,545 @@ export default function HabitTracker() {
                 variant="outline"
                 className="text-sm flex items-center space-x-2"
               >
-                <FileText className="w-4 h-4" />
-                <span>Export</span>
+                <Download className="w-4 h-4" />
+                <span>Export for ChatGPT</span>
               </Button>
               
-              <a href="/api/logout" className="text-sm text-slate-600 hover:text-slate-900">
-                Logout
-              </a>
-            </div>
-          </div>
-          
-          {/* Pod and User Selection */}
-          <div className="flex items-center justify-between mt-4">
-            <div className="flex items-center space-x-4">
-              {pods.length > 0 && (
-                <div className="flex items-center space-x-2">
-                  <span className="text-sm font-medium text-slate-700">Pod:</span>
-                  <select 
-                    value={selectedPodId} 
-                    onChange={(e) => setSelectedPodId(e.target.value)}
-                    className="text-sm bg-white border border-slate-300 rounded px-2 py-1"
-                  >
-                    {pods.map((pod) => (
-                      <option key={pod.id} value={pod.id}>
-                        {pod.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              
-              {podMembers.length > 0 && (
-                <div className="flex items-center space-x-2">
-                  <span className="text-sm font-medium text-slate-700">User:</span>
-                  <select 
-                    value={selectedMemberId} 
-                    onChange={(e) => setSelectedMemberId(e.target.value)}
-                    className="text-sm bg-white border border-slate-300 rounded px-2 py-1"
-                  >
-                    {podMembers.map((member) => (
-                      <option key={member.id} value={member.id}>
-                        {member.userId === user?.id ? "You" : member.displayName || `User ${member.id.slice(-4)}`}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              <Button 
+                onClick={() => window.location.href = '/api/logout'}
+                variant="ghost"
+                size="sm"
+                className="text-slate-600 hover:text-slate-900"
+              >
+                <LogOut className="w-4 h-4" />
+              </Button>
             </div>
           </div>
         </div>
       </header>
 
-      {/* Pod Timer and Attendance Section */}
+      {/* Pod and Member Selection */}
+      <div className="bg-white border-b border-slate-200">
+        <div className="max-w-6xl mx-auto px-4 py-4">
+          <div className="flex items-center space-x-6">
+            <div className="flex items-center space-x-2">
+              <Users className="w-4 h-4 text-slate-600" />
+              <span className="text-sm font-medium text-slate-700">Pod:</span>
+              <select 
+                value={selectedPodId} 
+                onChange={(e) => setSelectedPodId(e.target.value)}
+                className="text-sm bg-white border border-slate-300 rounded px-2 py-1"
+              >
+                {pods.map(pod => (
+                  <option key={pod.id} value={pod.id}>{pod.name}</option>
+                ))}
+              </select>
+            </div>
+            
+            {podMembers.length > 0 && (
+              <div className="flex items-center space-x-2">
+                <span className="text-sm font-medium text-slate-700">User:</span>
+                <select 
+                  value={selectedMemberId} 
+                  onChange={(e) => setSelectedMemberId(e.target.value)}
+                  className="text-sm bg-white border border-slate-300 rounded px-2 py-1"
+                >
+                  {podMembers.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.userId === user?.id ? "You" : member.displayName || `User ${member.id.slice(-4)}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Quarterly Goals and Timer Section */}
       {selectedMemberId && (
         <div className="bg-gradient-to-r from-indigo-50 to-blue-50 border-b border-slate-200">
           <div className="max-w-6xl mx-auto px-4 py-4">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Pod Timer */}
+              {/* Quarterly Goals */}
               <Card className="bg-white/80 backdrop-blur-sm">
                 <CardContent className="p-4">
                   <div className="flex items-center space-x-2 mb-3">
-                    <Clock className="w-5 h-5 text-blue-600" />
-                    <h3 className="font-semibold text-slate-900">Pod Timer</h3>
+                    <Target className="w-5 h-5 text-indigo-600" />
+                    <h3 className="font-semibold text-slate-900">
+                      {currentQuarter} Goals - {podMembers.find(m => m.id === selectedMemberId)?.displayName}
+                    </h3>
                   </div>
-                  <p className="text-xs text-slate-600 mb-3">60 minutes split among {podMembers.length} members</p>
+                  <Textarea
+                    value={quarterlyGoals?.goals || ''}
+                    onChange={(e) => updateGoalsMutation.mutate(e.target.value)}
+                    placeholder="Enter your quarterly goals and aspirations..."
+                    className="min-h-20 text-sm"
+                    disabled={updateGoalsMutation.isPending}
+                  />
+                  {updateGoalsMutation.isPending && (
+                    <div className="text-xs text-slate-500 mt-1">Saving...</div>
+                  )}
                   
-                  <div className="space-y-3">
-                    <div className="text-center">
-                      {timerSession && timerSession.status !== 'stopped' ? (
-                        <div className="space-y-2">
-                          <div className="text-lg font-mono font-bold text-slate-900">
-                            {formatTime(timerSession.currentMemberRemainingTime)}
-                          </div>
-                          <div className="text-sm text-slate-600">
-                            Current: {podMembers.find(m => m.id === timerSession.currentMemberId)?.displayName}
-                          </div>
-                          <div className="text-xs text-slate-500">
-                            {Math.floor(timerSession.timePerMember / 60)} min per member
-                          </div>
+                  {/* Weekly Progress Chart - Selected Pod Members */}
+                  <div className="mt-4 border-t pt-4">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center space-x-2">
+                        <TrendingUp className="w-4 h-4 text-green-600" />
+                        <h4 className="text-sm font-medium text-slate-700">Pod Progress for {currentQuarter}</h4>
+                      </div>
+                      
+                      {/* Member Selection for Chart */}
+                      <div className="flex items-center space-x-2">
+                        <span className="text-xs text-slate-600">Show:</span>
+                        <div className="flex items-center space-x-1">
+                          {podMembers.map((member) => {
+                            const isSelected = selectedChartMembers.includes(member.id);
+                            const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                            const colorIndex = podMembers.findIndex(m => m.id === member.id);
+                            return (
+                              <button
+                                key={member.id}
+                                onClick={() => {
+                                  if (isSelected) {
+                                    setSelectedChartMembers(prev => prev.filter(id => id !== member.id));
+                                  } else {
+                                    setSelectedChartMembers(prev => [...prev, member.id]);
+                                  }
+                                }}
+                                className={`px-2 py-1 text-xs rounded border transition-all ${
+                                  isSelected 
+                                    ? 'text-white border-transparent shadow-sm' 
+                                    : 'text-slate-600 border-slate-300 hover:border-slate-400'
+                                }`}
+                                style={isSelected ? { backgroundColor: memberColors[colorIndex] } : {}}
+                              >
+                                {member.displayName}
+                              </button>
+                            );
+                          })}
                         </div>
-                      ) : (
-                        <div className="text-lg font-mono font-bold text-slate-400">
-                          {formatTime(Math.floor(3600 / podMembers.length))}
-                        </div>
-                      )}
+                      </div>
                     </div>
                     
-                    <div className="flex items-center space-x-2">
-                      {(!timerSession || timerSession.status === 'stopped') && (
-                        <Button
-                          size="sm"
-                          onClick={() => startTimerMutation.mutate()}
-                          disabled={startTimerMutation.isPending}
-                          className="flex items-center space-x-1"
+                    <div className="h-40">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart
+                          data={(() => {
+                            const quarterWeeks = getQuarterWeeks(currentQuarter);
+                            const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                            
+                            return quarterWeeks.map((weekStart, index) => {
+                              const weekEnd = new Date(weekStart);
+                              weekEnd.setDate(weekEnd.getDate() + 6);
+                              
+                              const weekData: any = {
+                                week: `W${index + 1}`,
+                                date: weekStart.toISOString().split('T')[0]
+                              };
+                              
+                              // Calculate progress for each pod member
+                              allMembersQuarterData.forEach((memberData, memberIndex) => {
+                                const { member, habits: memberHabits, completions: memberCompletions } = memberData;
+                                
+                                const weekCompletions = memberCompletions.filter((completion: any) => {
+                                  const completionDate = new Date(completion.date);
+                                  return completionDate >= weekStart && completionDate <= weekEnd && completion.completed;
+                                });
+                                
+                                const totalPossibleCompletions = memberHabits.length * 7; // 7 days per week
+                                const completionRate = totalPossibleCompletions > 0 ? 
+                                  (weekCompletions.length / totalPossibleCompletions) * 100 : 0;
+                                
+                                weekData[member.displayName] = Math.round(completionRate);
+                              });
+                              
+                              return weekData;
+                            });
+                          })()}
+                          margin={{ top: 5, right: 10, left: 10, bottom: 5 }}
                         >
-                          <Play className="w-3 h-3" />
-                          <span>Start Timer</span>
-                        </Button>
-                      )}
-                      
-                      {timerSession?.status === 'running' && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => pauseTimerMutation.mutate()}
-                            disabled={pauseTimerMutation.isPending}
-                          >
-                            <Pause className="w-3 h-3" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => stopTimerMutation.mutate()}
-                            disabled={stopTimerMutation.isPending}
-                          >
-                            <Square className="w-3 h-3" />
-                          </Button>
-                        </>
-                      )}
-                      
-                      {timerSession?.status === 'paused' && (
-                        <>
-                          <Button
-                            size="sm"
-                            onClick={() => startTimerMutation.mutate()}
-                            disabled={startTimerMutation.isPending}
-                          >
-                            <Play className="w-3 h-3" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => stopTimerMutation.mutate()}
-                            disabled={stopTimerMutation.isPending}
-                          >
-                            <Square className="w-3 h-3" />
-                          </Button>
-                        </>
-                      )}
+                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                          <XAxis 
+                            dataKey="week" 
+                            tick={{ fontSize: 11, fill: '#64748b' }}
+                            stroke="#94a3b8"
+                          />
+                          <YAxis 
+                            domain={[0, 100]}
+                            tick={{ fontSize: 11, fill: '#64748b' }}
+                            stroke="#94a3b8"
+                          />
+                          <Tooltip 
+                            content={({ active, payload, label }) => {
+                              if (active && payload && payload.length) {
+                                const data = payload[0].payload;
+                                return (
+                                  <div className="bg-white p-3 border rounded shadow-lg text-xs">
+                                    <p className="font-medium mb-1">{label}</p>
+                                    <p className="text-slate-500 mb-2">{new Date(data.date).toLocaleDateString()}</p>
+                                    {allMembersQuarterData.map((memberData, index) => {
+                                      const memberName = memberData.member.displayName;
+                                      const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                                      // Find the color index based on the original pod member order
+                                      const originalIndex = podMembers.findIndex(m => m.id === memberData.member.id);
+                                      return (
+                                        <p key={memberName} style={{ color: memberColors[originalIndex] }}>
+                                          {memberName}: {data[memberName]}%
+                                        </p>
+                                      );
+                                    })}
+                                  </div>
+                                );
+                              }
+                              return null;
+                            }}
+                          />
+                          {/* Render a line for each selected pod member */}
+                          {allMembersQuarterData.map((memberData, index) => {
+                            const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                            const memberName = memberData.member.displayName;
+                            // Find the color index based on the original pod member order
+                            const originalIndex = podMembers.findIndex(m => m.id === memberData.member.id);
+                            return (
+                              <Line 
+                                key={memberName}
+                                type="monotone" 
+                                dataKey={memberName}
+                                stroke={memberColors[originalIndex]}
+                                strokeWidth={2}
+                                dot={{ r: 3, fill: memberColors[originalIndex] }}
+                                activeDot={{ r: 4, fill: memberColors[originalIndex] }}
+                              />
+                            );
+                          })}
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                    
+                    {/* Legend */}
+                    <div className="flex flex-wrap gap-3 mt-2">
+                      {allMembersQuarterData.map((memberData, index) => {
+                        const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                        const memberName = memberData.member.displayName;
+                        // Find the color index based on the original pod member order
+                        const originalIndex = podMembers.findIndex(m => m.id === memberData.member.id);
+                        return (
+                          <div key={memberName} className="flex items-center space-x-1">
+                            <div 
+                              className="w-3 h-3 rounded"
+                              style={{ backgroundColor: memberColors[originalIndex] }}
+                            />
+                            <span className="text-xs text-slate-600">{memberName}</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </CardContent>
               </Card>
 
-              {/* Weekly Attendance */}
+              {/* Weekly Attendance Chart */}
               <Card className="bg-white/80 backdrop-blur-sm">
                 <CardContent className="p-4">
-                  <div className="flex items-center space-x-2 mb-3">
-                    <UserCheck className="w-5 h-5 text-green-600" />
-                    <h3 className="font-semibold text-slate-900">Weekly Attendance</h3>
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center space-x-2">
+                      <UserCheck className="w-5 h-5 text-blue-600" />
+                      <h3 className="font-semibold text-slate-900">
+                        Weekly Attendance - {currentQuarter}
+                      </h3>
+                    </div>
+                    
+                    {/* Member selector for attendance chart (same as progress chart) */}
+                    <div className="flex items-center space-x-2">
+                      <span className="text-xs text-slate-600">Show:</span>
+                      <div className="flex items-center space-x-1">
+                        {podMembers.map((member) => {
+                          const isSelected = selectedChartMembers.includes(member.id);
+                          const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                          const colorIndex = podMembers.findIndex(m => m.id === member.id);
+                          return (
+                            <button
+                              key={member.id}
+                              onClick={() => {
+                                if (isSelected) {
+                                  setSelectedChartMembers(prev => prev.filter(id => id !== member.id));
+                                } else {
+                                  setSelectedChartMembers(prev => [...prev, member.id]);
+                                }
+                              }}
+                              className={`px-2 py-1 text-xs rounded border transition-all ${
+                                isSelected 
+                                  ? 'text-white border-transparent shadow-sm' 
+                                  : 'text-slate-600 border-slate-300 hover:border-slate-400'
+                              }`}
+                              style={isSelected ? { backgroundColor: memberColors[colorIndex] } : {}}
+                            >
+                              {member.displayName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
-                  <p className="text-xs text-slate-600 mb-3">
-                    Track attendance for {formatWeekTitle(currentDate)}
-                  </p>
                   
-                  <div className="space-y-2">
-                    {podMembers.map((member) => {
-                      const attendance = weeklyAttendance.find(a => a.podMemberId === member.id);
-                      const isAttended = attendance?.attended || false;
-                      
+                  <div className="h-32">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={(() => {
+                          const quarterWeeks = getQuarterWeeks(currentQuarter);
+                          
+                          return quarterWeeks.map((weekStart, index) => {
+                            const weekStartStr = weekStart.toISOString().split('T')[0];
+                            
+                            const weekData: any = {
+                              week: `W${index + 1}`,
+                              date: weekStartStr
+                            };
+                            
+                            // Calculate attendance rate for each selected pod member
+                            selectedChartMembers.forEach((memberId) => {
+                              const member = podMembers.find(m => m.id === memberId);
+                              if (member) {
+                                const memberAttendance = quarterlyAttendanceData.find(
+                                  a => a.podMemberId === memberId && a.weekStartDate === weekStartStr
+                                );
+                                // Attendance is binary: 1 if attended, 0 if not
+                                weekData[member.displayName] = memberAttendance?.attended ? 1 : 0;
+                              }
+                            });
+                            
+                            return weekData;
+                          });
+                        })()}
+                        margin={{ top: 5, right: 10, left: 10, bottom: 5 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis 
+                          dataKey="week" 
+                          tick={{ fontSize: 11, fill: '#64748b' }}
+                          stroke="#94a3b8"
+                        />
+                        <YAxis 
+                          domain={[0, 1]}
+                          tick={{ fontSize: 11, fill: '#64748b' }}
+                          stroke="#94a3b8"
+                          tickFormatter={(value) => value === 1 ? 'Present' : value === 0 ? 'Absent' : ''}
+                        />
+                        <Tooltip 
+                          content={({ active, payload, label }) => {
+                            if (active && payload && payload.length) {
+                              const data = payload[0].payload;
+                              return (
+                                <div className="bg-white p-3 border rounded shadow-lg text-xs">
+                                  <p className="font-medium mb-1">{label}</p>
+                                  <p className="text-slate-500 mb-2">{new Date(data.date).toLocaleDateString()}</p>
+                                  {selectedChartMembers.map((memberId) => {
+                                    const member = podMembers.find(m => m.id === memberId);
+                                    if (!member) return null;
+                                    const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                                    const originalIndex = podMembers.findIndex(m => m.id === memberId);
+                                    const memberName = member.displayName;
+                                    return (
+                                      <p key={memberName} style={{ color: memberColors[originalIndex] }}>
+                                        {memberName}: {data[memberName] === 1 ? 'Present' : 'Absent'}
+                                      </p>
+                                    );
+                                  })}
+                                </div>
+                              );
+                            }
+                            return null;
+                          }}
+                        />
+                        {/* Render a bar for each selected pod member */}
+                        {selectedChartMembers.map((memberId) => {
+                          const member = podMembers.find(m => m.id === memberId);
+                          if (!member) return null;
+                          const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                          const memberName = member.displayName;
+                          const originalIndex = podMembers.findIndex(m => m.id === memberId);
+                          return (
+                            <Bar 
+                              key={memberName}
+                              dataKey={memberName}
+                              fill={memberColors[originalIndex]}
+                              opacity={0.8}
+                            />
+                          );
+                        })}
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                  
+                  {/* Attendance Legend */}
+                  <div className="flex flex-wrap gap-3 mt-2">
+                    {selectedChartMembers.map((memberId) => {
+                      const member = podMembers.find(m => m.id === memberId);
+                      if (!member) return null;
+                      const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                      const memberName = member.displayName;
+                      const originalIndex = podMembers.findIndex(m => m.id === memberId);
                       return (
-                        <div key={member.id} className="flex items-center justify-between">
-                          <span className="text-sm text-slate-700">
-                            {member.userId === user?.id ? "You" : member.displayName || `User ${member.id.slice(-4)}`}
-                          </span>
-                          <Button
-                            size="sm"
-                            variant={isAttended ? "default" : "outline"}
-                            onClick={() => updateAttendanceMutation.mutate({
-                              podMemberId: member.id,
-                              attended: !isAttended
-                            })}
-                            disabled={updateAttendanceMutation.isPending}
-                            className={`h-6 px-2 text-xs ${isAttended ? 'bg-green-600 hover:bg-green-700' : ''}`}
-                          >
-                            {isAttended ? (
-                              <Check className="w-3 h-3" />
-                            ) : (
-                              <span>✓</span>
-                            )}
-                          </Button>
+                        <div key={memberName} className="flex items-center space-x-1">
+                          <div 
+                            className="w-3 h-3 rounded"
+                            style={{ backgroundColor: memberColors[originalIndex] }}
+                          />
+                          <span className="text-xs text-slate-600">{memberName}</span>
                         </div>
                       );
                     })}
                   </div>
-                  
-                  {weeklyAttendance.length > 0 && (
-                    <div className="mt-3 p-2 bg-slate-50 rounded text-xs text-slate-600">
-                      {weeklyAttendance.filter(a => a.attended).length}/{podMembers.length} present
-                    </div>
-                  )}
                 </CardContent>
               </Card>
+
+              {/* Pod Timer and Weekly Attendance */}
+              <div className="space-y-4">
+                {/* Pod Timer */}
+                <Card className="bg-white/80 backdrop-blur-sm">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center space-x-2">
+                        <Clock className="w-5 h-5 text-orange-600" />
+                        <h3 className="font-semibold text-slate-900">Pod Timer</h3>
+                      </div>
+                      {timerSession && (
+                        <div className="text-lg font-mono font-bold text-slate-900">
+                          {formatTime(timerSession.remainingSeconds || 0)}
+                          <div className="text-xs text-slate-500">
+                            Status: {timerSession.status} | Remaining: {timerSession.remainingSeconds}s
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    
+                    <div className="flex items-center justify-between">
+                      <div className="text-sm text-slate-600">
+                        {podMembers.length > 0 && (
+                          <>
+                            {Math.floor(60 / podMembers.length)} min per person
+                          </>
+                        )}
+                      </div>
+                      
+                      <div className="flex items-center space-x-2">
+                        {(!timerSession || timerSession.status === 'stopped') && (
+                          <Button
+                            size="sm"
+                            onClick={() => startTimerMutation.mutate()}
+                            disabled={startTimerMutation.isPending}
+                            className="flex items-center space-x-1"
+                          >
+                            <Play className="w-3 h-3" />
+                            <span>Start Timer</span>
+                          </Button>
+                        )}
+                        
+                        {timerSession?.status === 'running' && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => pauseTimerMutation.mutate()}
+                              disabled={pauseTimerMutation.isPending}
+                            >
+                              <Pause className="w-3 h-3" />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => stopTimerMutation.mutate()}
+                              disabled={stopTimerMutation.isPending}
+                            >
+                              <Square className="w-3 h-3" />
+                            </Button>
+                          </>
+                        )}
+                        
+                        {timerSession?.status === 'paused' && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => startTimerMutation.mutate()}
+                              disabled={startTimerMutation.isPending}
+                            >
+                              <Play className="w-3 h-3" />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => stopTimerMutation.mutate()}
+                              disabled={stopTimerMutation.isPending}
+                            >
+                              <Square className="w-3 h-3" />
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Weekly Attendance */}
+                <Card className="bg-white/80 backdrop-blur-sm">
+                  <CardContent className="p-4">
+                    <div className="flex items-center space-x-2 mb-3">
+                      <UserCheck className="w-5 h-5 text-blue-600" />
+                      <h3 className="font-semibold text-slate-900">
+                        Weekly Attendance
+                      </h3>
+                    </div>
+                    <p className="text-xs text-slate-600 mb-3">Mark sync meeting attendance</p>
+                    
+                    <div className="space-y-2">
+                      {podMembers.map((member) => {
+                        const memberAttendance = weeklyAttendance.find(
+                          a => a.podMemberId === member.id && a.weekStartDate === currentWeekStart
+                        );
+                        const isAttended = memberAttendance?.attended || false;
+                        
+                        return (
+                          <div key={member.id} className="flex items-center justify-between p-2 border border-slate-200 rounded text-sm">
+                            <div className="flex items-center space-x-2">
+                              <div className="w-6 h-6 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center text-white text-xs font-medium">
+                                {member.displayName.charAt(0).toUpperCase()}
+                              </div>
+                              <span className="font-medium text-slate-900 truncate">
+                                {member.displayName}
+                              </span>
+                            </div>
+                            
+                            <Button
+                              size="sm"
+                              variant={isAttended ? "default" : "outline"}
+                              onClick={() => updateAttendanceMutation.mutate({
+                                podMemberId: member.id,
+                                attended: !isAttended
+                              })}
+                              disabled={updateAttendanceMutation.isPending}
+                              className={`h-6 px-2 text-xs ${isAttended ? 'bg-green-600 hover:bg-green-700' : ''}`}
+                            >
+                              {isAttended ? (
+                                <Check className="w-3 h-3" />
+                              ) : (
+                                <span>✓</span>
+                              )}
+                            </Button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    
+                    {weeklyAttendance.length > 0 && (
+                      <div className="mt-3 p-2 bg-slate-50 rounded text-xs text-slate-600">
+                        {weeklyAttendance.filter(a => a.attended).length}/{podMembers.length} present
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
             </div>
           </div>
         </div>
@@ -605,57 +1399,33 @@ export default function HabitTracker() {
 
       <main className="max-w-6xl mx-auto px-4 py-8">
         {/* Week Navigation */}
-        <div className="mb-4">
-          <div className="flex items-center justify-between py-3">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handlePreviousWeek}
-              className="flex items-center space-x-1 text-slate-600 hover:text-slate-900"
-            >
-              <ChevronLeft className="w-3 h-3" />
-              <span className="text-xs">Previous</span>
-            </Button>
-            
-            <h2 className="text-md font-semibold text-slate-900">
-              {formatWeekTitle(currentDate)}
-            </h2>
-            
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleNextWeek}
-              className="flex items-center space-x-1 text-slate-600 hover:text-slate-900"
-            >
-              <span className="text-xs">Next</span>
-              <ChevronRight className="w-3 h-3" />
-            </Button>
-          </div>
-        </div>
-
-        {/* Quarterly Goals Section */}
-        {selectedMemberId && (
-          <Card className="mb-4">
-            <CardContent className="p-4">
-              <div className="flex items-center space-x-2 mb-3">
-                <Target className="w-4 h-4 text-indigo-600" />
-                <h3 className="font-semibold text-slate-900 text-sm">
-                  {currentQuarter} Goals - {podMembers.find(m => m.id === selectedMemberId)?.displayName}
-                </h3>
-              </div>
-              <Textarea
-                value={quarterlyGoals?.goals || ''}
-                onChange={(e) => updateGoalsMutation.mutate(e.target.value)}
-                placeholder="Enter your quarterly goals and aspirations..."
-                className="min-h-16 text-sm"
-                disabled={updateGoalsMutation.isPending}
-              />
-              {updateGoalsMutation.isPending && (
-                <div className="text-xs text-slate-500 mt-1">Saving...</div>
-              )}
-            </CardContent>
-          </Card>
-        )}
+        <Card className="mb-6">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between mb-6">
+              <Button
+                variant="ghost"
+                onClick={handlePreviousWeek}
+                className="flex items-center space-x-2 text-slate-600 hover:text-slate-900"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span>Previous</span>
+              </Button>
+              
+              <h2 className="text-lg font-semibold text-slate-900">
+                {formatWeekTitle(currentDate)}
+              </h2>
+              
+              <Button
+                variant="ghost"
+                onClick={handleNextWeek}
+                className="flex items-center space-x-2 text-slate-600 hover:text-slate-900"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-4 h-4" />
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Weekly Summary */}
         <Card className="mb-6">
@@ -727,6 +1497,7 @@ export default function HabitTracker() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          onClick={() => handleDeleteHabit(habit.id)}
                           className="h-6 w-6 p-0 text-slate-400 hover:text-red-500"
                         >
                           <X className="w-3 h-3" />
@@ -735,48 +1506,112 @@ export default function HabitTracker() {
 
                       {/* Weekly Target Cell */}
                       <div className="flex justify-center p-2 bg-slate-50 rounded">
-                        <span className="text-sm text-slate-700">{habit.weeklyTarget || 7}</span>
+                        <Input
+                          type="number"
+                          value={habit.weeklyTarget || 7}
+                          onChange={(e) => handleWeeklyTargetChange(habit.id, parseInt(e.target.value) || 7)}
+                          className="w-12 h-8 text-center text-sm border-slate-300 focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          min="1"
+                          max="7"
+                        />
                       </div>
 
-                      {/* Completion Cells for Each Day */}
+                      {/* Day Checkboxes */}
                       {weekDates.map((date) => {
                         const dateStr = formatDate(date);
-                        const completion = completions.find(c => c.habitId === habit.id && c.date === dateStr);
-                        const isCompleted = completion?.completed || false;
-                        
+                        const isCompleted = isHabitCompleted(habit.id, dateStr);
                         return (
-                          <div key={`${habit.id}-${dateStr}`} className="flex justify-center p-2">
-                            <Button
-                              variant={isCompleted ? "default" : "outline"}
-                              size="sm"
-                              onClick={() => handleToggleCompletion(habit.id, date)}
-                              className={`h-8 w-8 p-0 rounded ${
-                                isCompleted 
-                                  ? 'bg-green-600 hover:bg-green-700 text-white' 
-                                  : 'border-slate-300 hover:border-green-500 hover:bg-green-50'
+                          <div key={date.toISOString()} className="flex justify-center p-2">
+                            <button
+                              onClick={() => handleToggleHabit(habit.id, dateStr)}
+                              className={`w-6 h-6 rounded border-2 flex items-center justify-center transition-all duration-200 hover:scale-110 ${
+                                isCompleted
+                                  ? 'bg-emerald-500 border-emerald-500 text-white'
+                                  : 'bg-white border-slate-300 hover:border-emerald-400'
                               }`}
                             >
-                              {isCompleted && <Check className="w-4 h-4" />}
-                            </Button>
+                              {isCompleted && <Check className="w-3 h-3" />}
+                            </button>
                           </div>
                         );
                       })}
 
                       {/* Progress Cell */}
-                      <div className="flex justify-center p-2 bg-slate-50 rounded">
-                        <div className="text-center">
-                          <div className="text-sm font-medium text-slate-900">
-                            {habitStat?.completed || 0}/{habitStat?.target || 7}
-                          </div>
-                          <div className="text-xs text-slate-500">
-                            {habitStat?.percentage || 0}%
-                          </div>
+                      <div className="flex items-center justify-center space-x-2 p-2 bg-slate-50 rounded">
+                        <div className="text-sm font-medium text-slate-700">
+                          {habitStat?.completed || 0}/{habitStat?.target || 7}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          ({habitStat?.percentage || 0}%)
                         </div>
                       </div>
                     </div>
                   );
                 })}
               </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Daily Notes */}
+        <div className="mb-8">
+          <h3 className="text-lg font-semibold text-slate-900 mb-4">Daily Notes</h3>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            {weekDates.map((date, index) => {
+              const dateStr = formatDate(date);
+              const noteText = getNotesForDate(dateStr);
+              
+              return (
+                <Card key={index}>
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between mb-3">
+                      <h4 className="font-medium text-slate-900">
+                        {getDayName(date)}
+                      </h4>
+                      <span className="text-xs text-slate-500">
+                        {getDateNumber(date)}
+                      </span>
+                    </div>
+                    
+                    <Textarea
+                      placeholder="Add your notes for today..."
+                      value={noteText}
+                      onChange={(e) => handleNotesChange(dateStr, e.target.value)}
+                      className="w-full h-24 text-sm text-slate-700 placeholder-slate-400 border border-slate-200 rounded-lg resize-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                    />
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+
+
+
+        {/* Habit Details */}
+        <Card>
+          <CardContent className="p-6">
+            <h3 className="text-lg font-semibold text-slate-900 mb-4">Habit Details</h3>
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {stats.habitStats?.map((habitStat) => (
+                <div key={habitStat.id} className="bg-slate-50 rounded-lg p-4">
+                  <div className="font-medium text-slate-900 mb-2">{habitStat.name}</div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm text-slate-600">Progress</span>
+                    <span className="text-sm font-medium">
+                      {habitStat.completed}/{habitStat.target} ({habitStat.percentage}%)
+                    </span>
+                  </div>
+                  <div className="w-full bg-slate-200 rounded-full h-2">
+                    <div 
+                      className="bg-emerald-500 h-2 rounded-full transition-all duration-300"
+                      style={{ width: `${habitStat.percentage}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
             
             <div className="mt-6 pt-4 border-t border-slate-200">
