@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
-import { insertHabitSchema, updateHabitSchema, insertHabitCompletionSchema, insertDailyNotesSchema, insertPodSchema, insertPodMemberSchema, insertQuarterlyGoalsSchema, insertPodTimerSessionSchema } from "@shared/schema";
+import { insertHabitSchema, updateHabitSchema, insertHabitCompletionSchema, insertDailyNotesSchema, insertPodSchema, insertPodMemberSchema, insertQuarterlyGoalsSchema, insertPodTimerSessionSchema, insertWeeklyAttendanceSchema } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -499,6 +499,68 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error stopping pod timer:", error);
       res.status(500).json({ message: "Failed to stop pod timer" });
+    }
+  });
+
+  // Weekly attendance routes
+  
+  // Get weekly attendance for pod members
+  app.get("/api/pods/:podId/attendance", isAuthenticated, async (req: any, res) => {
+    try {
+      const podId = req.params.podId;
+      const userId = req.user.claims.sub;
+      const { startDate, endDate } = req.query;
+      
+      // Verify user is member of this pod
+      const userMember = await storage.getCurrentPodMember(userId, podId);
+      if (!userMember) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      // Get all pod members
+      const podMembers = await storage.getPodMembers(podId);
+      const memberIds = podMembers.map(m => m.id);
+      
+      // Get attendance for the date range
+      const attendance = await storage.getWeeklyAttendanceForRange(
+        memberIds, 
+        startDate as string, 
+        endDate as string
+      );
+      
+      res.json(attendance);
+    } catch (error) {
+      console.error("Error fetching weekly attendance:", error);
+      res.status(500).json({ message: "Failed to fetch weekly attendance" });
+    }
+  });
+  
+  // Update weekly attendance for a pod member
+  app.post("/api/pods/:podId/members/:memberId/attendance", isAuthenticated, async (req: any, res) => {
+    try {
+      const podId = req.params.podId;
+      const memberId = req.params.memberId;
+      const userId = req.user.claims.sub;
+      
+      // Verify user is member of this pod
+      const userMember = await storage.getCurrentPodMember(userId, podId);
+      if (!userMember) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      // Validate request body
+      const attendanceData = insertWeeklyAttendanceSchema.parse(req.body);
+      
+      // Ensure the member ID matches the route parameter
+      if (attendanceData.podMemberId !== memberId) {
+        return res.status(400).json({ message: "Member ID mismatch" });
+      }
+      
+      const attendance = await storage.upsertWeeklyAttendance(attendanceData);
+      res.json(attendance);
+    } catch (error) {
+      console.error("Error updating weekly attendance:", error);
+      res.status(500).json({ message: "Failed to update weekly attendance" });
     }
   });
 

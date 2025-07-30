@@ -5,7 +5,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users, Target, Clock, Play, Pause, Square, TrendingUp } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users, Target, Clock, Play, Pause, Square, TrendingUp, UserCheck } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -20,7 +20,7 @@ import {
   getShortDayName, 
   getDateNumber 
 } from "@/lib/utils";
-import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit, Pod, PodMember, QuarterlyGoals, PodTimerSession } from "@shared/schema";
+import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit, Pod, PodMember, QuarterlyGoals, PodTimerSession, WeeklyAttendance } from "@shared/schema";
 
 function getQuarterFromDate(date: Date): string {
   const year = date.getFullYear();
@@ -73,6 +73,7 @@ export default function HabitTracker() {
   const [selectedPodId, setSelectedPodId] = useState<string>("");
   const [selectedMemberId, setSelectedMemberId] = useState<string>("");
   const [selectedChartMembers, setSelectedChartMembers] = useState<string[]>([]);
+  const [showAttendanceModal, setShowAttendanceModal] = useState(false);
   const { toast } = useToast();
   const { user, isAuthenticated, isLoading } = useAuth();
   
@@ -94,6 +95,16 @@ export default function HabitTracker() {
   const weekDates = getWeekDates(currentDate);
   const weekRange = getWeekRange(currentDate);
   const currentQuarter = getQuarterFromWeek(weekDates);
+  
+  // Get Monday of current week for attendance tracking
+  const getMonday = (date: Date) => {
+    const d = new Date(date);
+    const day = d.getDay();
+    const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+    return new Date(d.setDate(diff));
+  };
+  
+  const currentWeekStart = formatDate(getMonday(currentDate));
 
   // Fetch user's pods
   const { data: pods = [], isLoading: podsLoading } = useQuery<Pod[]>({
@@ -237,6 +248,21 @@ export default function HabitTracker() {
     },
     enabled: isAuthenticated && !!selectedPodId,
     refetchInterval: 1000, // Always poll every second to show live countdown
+  });
+
+  // Fetch weekly attendance for pod members
+  const { data: weeklyAttendance = [], isLoading: attendanceLoading } = useQuery<WeeklyAttendance[]>({
+    queryKey: ["/api/pods", selectedPodId, "attendance", currentWeekStart],
+    queryFn: async () => {
+      const response = await fetch(`/api/pods/${selectedPodId}/attendance?startDate=${currentWeekStart}&endDate=${currentWeekStart}`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId,
   });
 
   // Auto-select first pod and current user as default member
@@ -607,6 +633,44 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
       toast({
         title: "Error",
         description: "Failed to stop timer",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Mutation for updating attendance
+  const updateAttendanceMutation = useMutation({
+    mutationFn: async ({ podMemberId, attended }: { podMemberId: string; attended: boolean }) => {
+      const response = await apiRequest("POST", `/api/pods/${selectedPodId}/members/${podMemberId}/attendance`, {
+        podMemberId,
+        weekStartDate: currentWeekStart,
+        attended,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "attendance", currentWeekStart] });
+      toast({
+        title: "Attendance updated",
+        description: "Member attendance has been updated for this week.",
+      });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      console.error("Error updating attendance:", error);
+      toast({
+        title: "Error updating attendance",
+        description: "Failed to update attendance",
         variant: "destructive",
       });
     },
@@ -1285,6 +1349,79 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
               );
             })}
           </div>
+        </div>
+
+        {/* Weekly Attendance Section */}
+        <div className="mb-8">
+          <div className="flex items-center space-x-2 mb-4">
+            <UserCheck className="w-5 h-5 text-blue-600" />
+            <h3 className="text-lg font-semibold text-slate-900">
+              Weekly Attendance - {formatWeekTitle(currentDate)}
+            </h3>
+          </div>
+          
+          <Card>
+            <CardContent className="p-6">
+              <p className="text-sm text-slate-600 mb-4">Mark pod members' attendance for this week's sync meeting.</p>
+              
+              <div className="grid gap-3">
+                {podMembers.map((member) => {
+                  const memberAttendance = weeklyAttendance.find(
+                    a => a.podMemberId === member.id && a.weekStartDate === currentWeekStart
+                  );
+                  const isAttended = memberAttendance?.attended || false;
+                  
+                  return (
+                    <div key={member.id} className="flex items-center justify-between p-3 border border-slate-200 rounded-lg">
+                      <div className="flex items-center space-x-3">
+                        <div className="w-8 h-8 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center text-white text-sm font-medium">
+                          {member.displayName.charAt(0).toUpperCase()}
+                        </div>
+                        <div>
+                          <div className="font-medium text-slate-900">
+                            {member.displayName}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {member.userId === user?.id ? "(You)" : "Pod Member"}
+                          </div>
+                        </div>
+                      </div>
+                      
+                      <div className="flex items-center space-x-2">
+                        <span className={`text-sm ${isAttended ? 'text-green-600' : 'text-slate-500'}`}>
+                          {isAttended ? 'Present' : 'Not marked'}
+                        </span>
+                        <Button
+                          size="sm"
+                          variant={isAttended ? "default" : "outline"}
+                          onClick={() => updateAttendanceMutation.mutate({
+                            podMemberId: member.id,
+                            attended: !isAttended
+                          })}
+                          disabled={updateAttendanceMutation.isPending}
+                          className={`ml-2 ${isAttended ? 'bg-green-600 hover:bg-green-700' : ''}`}
+                        >
+                          {isAttended ? (
+                            <Check className="w-4 h-4" />
+                          ) : (
+                            <span>Mark Present</span>
+                          )}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              
+              {weeklyAttendance.length > 0 && (
+                <div className="mt-4 p-3 bg-slate-50 rounded-lg">
+                  <p className="text-sm text-slate-600">
+                    Attendance: {weeklyAttendance.filter(a => a.attended).length} of {podMembers.length} members present
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
 
         {/* Habit Details */}

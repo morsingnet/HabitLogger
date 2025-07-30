@@ -7,6 +7,7 @@ import {
   dailyNotes,
   quarterlyGoals,
   podTimerSessions,
+  weeklyAttendance,
   type User,
   type UpsertUser,
   type Pod,
@@ -23,7 +24,9 @@ import {
   type QuarterlyGoals,
   type InsertQuarterlyGoals,
   type PodTimerSession,
-  type InsertPodTimerSession
+  type InsertPodTimerSession,
+  type WeeklyAttendance,
+  type InsertWeeklyAttendance
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, gte, lte, inArray } from "drizzle-orm";
@@ -66,6 +69,11 @@ export interface IStorage {
   getPodTimerSession(podId: string): Promise<PodTimerSession | undefined>;
   createPodTimerSession(session: InsertPodTimerSession): Promise<PodTimerSession>;
   updatePodTimerSession(podId: string, updates: Partial<InsertPodTimerSession>): Promise<PodTimerSession | undefined>;
+  
+  // Weekly attendance operations
+  getWeeklyAttendance(podMemberId: string, weekStartDate: string): Promise<WeeklyAttendance | undefined>;
+  getWeeklyAttendanceForRange(podMemberIds: string[], startDate: string, endDate: string): Promise<WeeklyAttendance[]>;
+  upsertWeeklyAttendance(attendance: InsertWeeklyAttendance): Promise<WeeklyAttendance>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -370,6 +378,50 @@ export class DatabaseStorage implements IStorage {
       .where(eq(podTimerSessions.podId, podId))
       .returning();
     return session;
+  }
+
+  // Weekly attendance operations
+  async getWeeklyAttendance(podMemberId: string, weekStartDate: string): Promise<WeeklyAttendance | undefined> {
+    const [attendance] = await db
+      .select()
+      .from(weeklyAttendance)
+      .where(
+        and(
+          eq(weeklyAttendance.podMemberId, podMemberId),
+          eq(weeklyAttendance.weekStartDate, weekStartDate)
+        )
+      );
+    return attendance;
+  }
+
+  async getWeeklyAttendanceForRange(podMemberIds: string[], startDate: string, endDate: string): Promise<WeeklyAttendance[]> {
+    if (podMemberIds.length === 0) return [];
+    
+    return await db
+      .select()
+      .from(weeklyAttendance)
+      .where(
+        and(
+          inArray(weeklyAttendance.podMemberId, podMemberIds),
+          gte(weeklyAttendance.weekStartDate, startDate),
+          lte(weeklyAttendance.weekStartDate, endDate)
+        )
+      );
+  }
+
+  async upsertWeeklyAttendance(attendance: InsertWeeklyAttendance): Promise<WeeklyAttendance> {
+    const [result] = await db
+      .insert(weeklyAttendance)
+      .values(attendance)
+      .onConflictDoUpdate({
+        target: [weeklyAttendance.podMemberId, weeklyAttendance.weekStartDate],
+        set: {
+          attended: attendance.attended,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return result;
   }
 }
 
