@@ -72,6 +72,7 @@ export default function HabitTracker() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedPodId, setSelectedPodId] = useState<string>("");
   const [selectedMemberId, setSelectedMemberId] = useState<string>("");
+  const [selectedChartMembers, setSelectedChartMembers] = useState<string[]>([]);
   const { toast } = useToast();
   const { user, isAuthenticated, isLoading } = useAuth();
   
@@ -136,17 +137,18 @@ export default function HabitTracker() {
   const quarterEnd = quarterWeeks.length > 0 ? 
     new Date(quarterWeeks[quarterWeeks.length - 1].getTime() + 6 * 24 * 60 * 60 * 1000) : new Date();
   
-  // Fetch habit completions for all pod members for the entire quarter (for progress chart)
+  // Fetch habit completions for selected chart members for the entire quarter (for progress chart)
   const { data: allMembersQuarterData = [], isLoading: quarterCompletionsLoading } = useQuery<any[]>({
-    queryKey: ["/api/pods", selectedPodId, "quarter-progress", currentQuarter],
+    queryKey: ["/api/pods", selectedPodId, "quarter-progress", currentQuarter, selectedChartMembers],
     queryFn: async () => {
-      if (!podMembers.length) return [];
+      if (!podMembers.length || selectedChartMembers.length === 0) return [];
       
       const startDate = quarterStart.toISOString().split('T')[0];
       const endDate = quarterEnd.toISOString().split('T')[0];
       
-      // Fetch data for all pod members
-      const memberDataPromises = podMembers.map(async (member) => {
+      // Fetch data only for selected chart members
+      const selectedMembers = podMembers.filter(member => selectedChartMembers.includes(member.id));
+      const memberDataPromises = selectedMembers.map(async (member) => {
         const [habitsResponse, completionsResponse] = await Promise.all([
           fetch(`/api/pods/${selectedPodId}/members/${member.id}/habits`, {
             credentials: 'include'
@@ -172,7 +174,7 @@ export default function HabitTracker() {
       
       return await Promise.all(memberDataPromises);
     },
-    enabled: isAuthenticated && !!selectedPodId && podMembers.length > 0,
+    enabled: isAuthenticated && !!selectedPodId && podMembers.length > 0 && selectedChartMembers.length > 0,
   });
 
   // Fetch habit completions for the current week (for weekly view)
@@ -255,9 +257,15 @@ export default function HabitTracker() {
     if (podMembers.length > 0 && !selectedMemberId && user) {
       // Find current user in pod members or select first member
       const currentUserMember = podMembers.find(member => member.userId === user.id);
-      setSelectedMemberId(currentUserMember?.id || podMembers[0].id);
+      const selectedId = currentUserMember?.id || podMembers[0].id;
+      setSelectedMemberId(selectedId);
+      
+      // Default chart to show only current user
+      if (selectedChartMembers.length === 0) {
+        setSelectedChartMembers([selectedId]);
+      }
     }
-  }, [podMembers, selectedMemberId, user]);
+  }, [podMembers, selectedMemberId, user, selectedChartMembers.length]);
 
   // Update habit mutation
   const updateHabitMutation = useMutation({
@@ -841,11 +849,45 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                     <div className="text-xs text-slate-500 mt-1">Saving...</div>
                   )}
                   
-                  {/* Weekly Progress Chart - All Pod Members */}
+                  {/* Weekly Progress Chart - Selected Pod Members */}
                   <div className="mt-4 border-t pt-4">
-                    <div className="flex items-center space-x-2 mb-3">
-                      <TrendingUp className="w-4 h-4 text-green-600" />
-                      <h4 className="text-sm font-medium text-slate-700">Pod Progress for {currentQuarter}</h4>
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center space-x-2">
+                        <TrendingUp className="w-4 h-4 text-green-600" />
+                        <h4 className="text-sm font-medium text-slate-700">Pod Progress for {currentQuarter}</h4>
+                      </div>
+                      
+                      {/* Member Selection for Chart */}
+                      <div className="flex items-center space-x-2">
+                        <span className="text-xs text-slate-600">Show:</span>
+                        <div className="flex items-center space-x-1">
+                          {podMembers.map((member) => {
+                            const isSelected = selectedChartMembers.includes(member.id);
+                            const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                            const colorIndex = podMembers.findIndex(m => m.id === member.id);
+                            return (
+                              <button
+                                key={member.id}
+                                onClick={() => {
+                                  if (isSelected) {
+                                    setSelectedChartMembers(prev => prev.filter(id => id !== member.id));
+                                  } else {
+                                    setSelectedChartMembers(prev => [...prev, member.id]);
+                                  }
+                                }}
+                                className={`px-2 py-1 text-xs rounded border transition-all ${
+                                  isSelected 
+                                    ? 'text-white border-transparent shadow-sm' 
+                                    : 'text-slate-600 border-slate-300 hover:border-slate-400'
+                                }`}
+                                style={isSelected ? { backgroundColor: memberColors[colorIndex] } : {}}
+                              >
+                                {member.displayName}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                     </div>
                     
                     <div className="h-40">
@@ -907,8 +949,10 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                     {allMembersQuarterData.map((memberData, index) => {
                                       const memberName = memberData.member.displayName;
                                       const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                                      // Find the color index based on the original pod member order
+                                      const originalIndex = podMembers.findIndex(m => m.id === memberData.member.id);
                                       return (
-                                        <p key={memberName} style={{ color: memberColors[index] }}>
+                                        <p key={memberName} style={{ color: memberColors[originalIndex] }}>
                                           {memberName}: {data[memberName]}%
                                         </p>
                                       );
@@ -919,19 +963,21 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                               return null;
                             }}
                           />
-                          {/* Render a line for each pod member */}
+                          {/* Render a line for each selected pod member */}
                           {allMembersQuarterData.map((memberData, index) => {
                             const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
                             const memberName = memberData.member.displayName;
+                            // Find the color index based on the original pod member order
+                            const originalIndex = podMembers.findIndex(m => m.id === memberData.member.id);
                             return (
                               <Line 
                                 key={memberName}
                                 type="monotone" 
                                 dataKey={memberName}
-                                stroke={memberColors[index]}
+                                stroke={memberColors[originalIndex]}
                                 strokeWidth={2}
-                                dot={{ r: 3, fill: memberColors[index] }}
-                                activeDot={{ r: 4, fill: memberColors[index] }}
+                                dot={{ r: 3, fill: memberColors[originalIndex] }}
+                                activeDot={{ r: 4, fill: memberColors[originalIndex] }}
                               />
                             );
                           })}
@@ -944,11 +990,13 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                       {allMembersQuarterData.map((memberData, index) => {
                         const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
                         const memberName = memberData.member.displayName;
+                        // Find the color index based on the original pod member order
+                        const originalIndex = podMembers.findIndex(m => m.id === memberData.member.id);
                         return (
                           <div key={memberName} className="flex items-center space-x-1">
                             <div 
                               className="w-3 h-3 rounded"
-                              style={{ backgroundColor: memberColors[index] }}
+                              style={{ backgroundColor: memberColors[originalIndex] }}
                             />
                             <span className="text-xs text-slate-600">{memberName}</span>
                           </div>
