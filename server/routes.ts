@@ -311,24 +311,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
         endDate as string
       );
       
+      // Calculate date range for week display
+      const startDateObj = new Date(startDate as string);
+      const endDateObj = new Date(endDate as string);
+      const weekTitle = `${startDateObj.toLocaleDateString()} - ${endDateObj.toLocaleDateString()}`;
+      
+      // Calculate total possible completions (7 days * number of habits)
+      const daysInRange = Math.ceil((endDateObj.getTime() - startDateObj.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+      const totalPossible = habits.length * daysInRange;
+      
       // Calculate summary statistics
       const totalCompletions = completions.filter(c => c.completed).length;
       const totalTarget = habits.reduce((sum, habit) => sum + (habit.weeklyTarget || 7), 0);
-      const overallCompletionRate = totalTarget > 0 ? Math.round((totalCompletions / totalTarget) * 100) : 0;
+      const overallCompletionRate = totalPossible > 0 ? Math.round((totalCompletions / totalPossible) * 100) : 0;
       
       const exportData = {
+        week: weekTitle,
         dateRange: { start: startDate, end: endDate },
-        habits: habits.map(habit => ({
-          name: habit.name,
-          weeklyTarget: habit.weeklyTarget,
-          completions: completions.filter(c => c.habitId === habit.id && c.completed).length
-        })),
+        habits: habits.map(habit => {
+          const habitCompletions = completions.filter(c => c.habitId === habit.id && c.completed).length;
+          const completionRate = daysInRange > 0 ? Math.round((habitCompletions / daysInRange) * 100) : 0;
+          return {
+            name: habit.name,
+            weeklyTarget: habit.weeklyTarget || 7,
+            completions: habitCompletions,
+            completedDays: habitCompletions,
+            totalDays: daysInRange,
+            completionRate: completionRate
+          };
+        }),
         completions,
         dailyNotes: notes,
         summary: {
           totalHabits: habits.length,
           totalCompletions,
           totalTarget,
+          totalPossible,
           overallCompletionRate
         }
       };
