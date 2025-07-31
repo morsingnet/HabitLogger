@@ -65,8 +65,26 @@ export default function HabitTracker() {
   const [selectedMemberId, setSelectedMemberId] = useState<string>("");
   const [selectedChartMembers, setSelectedChartMembers] = useState<string[]>([]);
   const [showAttendanceModal, setShowAttendanceModal] = useState(false);
+  const [showSidebar, setShowSidebar] = useState(false);
   const { toast } = useToast();
   const { user, isAuthenticated, isLoading } = useAuth();
+
+  // Mouse position tracking for sidebar
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      const screenWidth = window.innerWidth;
+      const rightEdgeThreshold = 50; // Show sidebar when mouse is within 50px of right edge
+      
+      if (e.clientX >= screenWidth - rightEdgeThreshold) {
+        setShowSidebar(true);
+      } else if (e.clientX < screenWidth - 320) { // Hide when mouse is away from sidebar area (320px is sidebar width)
+        setShowSidebar(false);
+      }
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    return () => window.removeEventListener('mousemove', handleMouseMove);
+  }, []);
   
   // Redirect to login if not authenticated
   useEffect(() => {
@@ -905,7 +923,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
       {selectedMemberId && (
         <div className="flex min-h-screen bg-slate-50">
           {/* Main Content Area */}
-          <div className="flex-1 pr-80"> {/* Add right padding for sidebar */}
+          <div className="flex-1"> {/* Remove right padding since sidebar is now overlay */}
             {/* Quarterly Goals and Timer Section */}
             <div className="bg-gradient-to-r from-indigo-50 to-blue-50 border-b border-slate-200">
               <div className="max-w-4xl mx-auto px-4 py-4">
@@ -1173,8 +1191,22 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
             </div>
           </div>
 
+          {/* Sidebar Indicator */}
+          <div className={`fixed top-1/2 right-0 transform -translate-y-1/2 transition-all duration-300 ease-in-out z-40 ${
+            showSidebar ? 'opacity-0 pointer-events-none' : 'opacity-100'
+          }`}>
+            <div className="bg-blue-600 text-white px-2 py-3 rounded-l-lg shadow-lg cursor-pointer text-xs font-medium">
+              <div className="flex items-center space-x-1">
+                <UserCheck className="w-3 h-3" />
+                <span className="transform -rotate-90 whitespace-nowrap">Attendance</span>
+              </div>
+            </div>
+          </div>
+
           {/* Right Sidebar - Attendance Features */}
-          <div className="fixed top-0 right-0 w-80 h-full bg-white border-l border-slate-200 shadow-lg overflow-y-auto">
+          <div className={`fixed top-0 right-0 w-80 h-full bg-white border-l border-slate-200 shadow-lg overflow-y-auto transform transition-transform duration-300 ease-in-out z-50 ${
+            showSidebar ? 'translate-x-0' : 'translate-x-full'
+          }`}>
             <div className="p-4 space-y-4">
               {/* Weekly Attendance Tracking */}
               <Card className="bg-white">
@@ -1387,7 +1419,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
         </div>
       )}
 
-      <main className="max-w-4xl mx-auto px-4 py-8 pr-80"> {/* Add right padding for sidebar */}
+      <main className="max-w-6xl mx-auto px-4 py-8"> {/* Remove right padding since sidebar is now overlay */}
         {/* Week Navigation */}
         <Card className="mb-6">
           <CardContent className="p-6">
