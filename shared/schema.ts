@@ -39,7 +39,6 @@ export const pods = pgTable("pods", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-export type InsertPod = typeof pods.$inferInsert;
 export type Pod = typeof pods.$inferSelect;
 
 // Pod members table - many-to-many relationship between users and pods
@@ -54,7 +53,6 @@ export const podMembers = pgTable("pod_members", {
   index("pod_members_user_id_idx").on(table.userId),
 ]);
 
-export type InsertPodMember = typeof podMembers.$inferInsert;
 export type PodMember = typeof podMembers.$inferSelect;
 
 export const habits = pgTable("habits", {
