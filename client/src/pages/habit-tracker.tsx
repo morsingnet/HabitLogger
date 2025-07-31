@@ -63,7 +63,8 @@ export default function HabitTracker() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedPodId, setSelectedPodId] = useState<string>("");
   const [selectedMemberId, setSelectedMemberId] = useState<string>("");
-  const [selectedChartMembers, setSelectedChartMembers] = useState<string[]>([]);
+  const [selectedAttendanceMembers, setSelectedAttendanceMembers] = useState<string[]>([]);
+  const [selectedProgressMembers, setSelectedProgressMembers] = useState<string[]>([]);
   const [showAttendanceModal, setShowAttendanceModal] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
   const [isTimerSticky, setIsTimerSticky] = useState(false);
@@ -176,15 +177,15 @@ export default function HabitTracker() {
   
   // Fetch habit completions for selected chart members for the entire quarter (for progress chart)
   const { data: allMembersQuarterData = [], isLoading: quarterCompletionsLoading } = useQuery<any[]>({
-    queryKey: ["/api/pods", selectedPodId, "quarter-progress", currentQuarter, selectedChartMembers],
+    queryKey: ["/api/pods", selectedPodId, "quarter-progress", currentQuarter, selectedProgressMembers],
     queryFn: async () => {
-      if (!podMembers.length || selectedChartMembers.length === 0) return [];
+      if (!podMembers.length || selectedProgressMembers.length === 0) return [];
       
       const startDate = quarterStart.toISOString().split('T')[0];
       const endDate = quarterEnd.toISOString().split('T')[0];
       
-      // Fetch data only for selected chart members
-      const selectedMembers = podMembers.filter(member => selectedChartMembers.includes(member.id));
+      // Fetch data only for selected progress members
+      const selectedMembers = podMembers.filter(member => selectedProgressMembers.includes(member.id));
       const memberDataPromises = selectedMembers.map(async (member) => {
         const [habitsResponse, completionsResponse] = await Promise.all([
           fetch(`/api/pods/${selectedPodId}/members/${member.id}/habits`, {
@@ -211,7 +212,7 @@ export default function HabitTracker() {
       
       return await Promise.all(memberDataPromises);
     },
-    enabled: isAuthenticated && !!selectedPodId && podMembers.length > 0 && selectedChartMembers.length > 0,
+    enabled: isAuthenticated && !!selectedPodId && podMembers.length > 0 && selectedProgressMembers.length > 0,
   });
 
   // Fetch habit completions for the current week (for weekly view)
@@ -332,12 +333,15 @@ export default function HabitTracker() {
       const selectedId = currentUserMember?.id || podMembers[0].id;
       setSelectedMemberId(selectedId);
       
-      // Default chart to show only current user
-      if (selectedChartMembers.length === 0) {
-        setSelectedChartMembers([selectedId]);
+      // Default charts to show only current user
+      if (selectedProgressMembers.length === 0) {
+        setSelectedProgressMembers([selectedId]);
+      }
+      if (selectedAttendanceMembers.length === 0) {
+        setSelectedAttendanceMembers([selectedId]);
       }
     }
-  }, [podMembers, selectedMemberId, user, selectedChartMembers.length]);
+  }, [podMembers, selectedMemberId, user, selectedProgressMembers.length, selectedAttendanceMembers.length]);
 
   // Update habit mutation
   const updateHabitMutation = useMutation({
@@ -979,7 +983,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                             <span className="text-xs text-slate-600">Show:</span>
                             <div className="flex items-center space-x-1">
                               {podMembers.map((member) => {
-                                const isSelected = selectedChartMembers.includes(member.id);
+                                const isSelected = selectedProgressMembers.includes(member.id);
                                 const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
                                 const colorIndex = podMembers.findIndex(m => m.id === member.id);
                                 return (
@@ -987,9 +991,9 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                     key={member.id}
                                     onClick={() => {
                                       if (isSelected) {
-                                        setSelectedChartMembers(prev => prev.filter(id => id !== member.id));
+                                        setSelectedProgressMembers(prev => prev.filter(id => id !== member.id));
                                       } else {
-                                        setSelectedChartMembers(prev => [...prev, member.id]);
+                                        setSelectedProgressMembers(prev => [...prev, member.id]);
                                       }
                                     }}
                                     className={`px-2 py-1 text-xs rounded border transition-all ${
@@ -1318,7 +1322,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                           };
                           
                           // Calculate attendance rate for each selected pod member
-                          selectedChartMembers.forEach((memberId) => {
+                          selectedAttendanceMembers.forEach((memberId) => {
                             const member = podMembers.find(m => m.id === memberId);
                             if (member) {
                               const memberAttendance = quarterlyAttendanceData.find(
@@ -1353,7 +1357,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                 <div className="bg-white p-3 border rounded shadow-lg text-xs">
                                   <p className="font-medium mb-1">{label}</p>
                                   <p className="text-slate-500 mb-2">{new Date(data.date).toLocaleDateString()}</p>
-                                  {selectedChartMembers.map((memberId) => {
+                                  {selectedAttendanceMembers.map((memberId) => {
                                     const member = podMembers.find(m => m.id === memberId);
                                     if (!member) return null;
                                     const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
@@ -1372,7 +1376,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                           }}
                         />
                         {/* Render a bar for each selected pod member */}
-                        {selectedChartMembers.map((memberId) => {
+                        {selectedAttendanceMembers.map((memberId) => {
                           const member = podMembers.find(m => m.id === memberId);
                           if (!member) return null;
                           const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
@@ -1393,7 +1397,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                   
                   {/* Attendance Legend */}
                   <div className="flex flex-wrap gap-2 mt-2">
-                    {selectedChartMembers.map((memberId) => {
+                    {selectedAttendanceMembers.map((memberId) => {
                       const member = podMembers.find(m => m.id === memberId);
                       if (!member) return null;
                       const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
@@ -1416,7 +1420,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                     <span className="text-xs text-slate-600 font-medium">Show members in chart:</span>
                     <div className="flex flex-wrap gap-1">
                       {podMembers.map((member) => {
-                        const isSelected = selectedChartMembers.includes(member.id);
+                        const isSelected = selectedAttendanceMembers.includes(member.id);
                         const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
                         const colorIndex = podMembers.findIndex(m => m.id === member.id);
                         return (
@@ -1424,9 +1428,9 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                             key={member.id}
                             onClick={() => {
                               if (isSelected) {
-                                setSelectedChartMembers(prev => prev.filter(id => id !== member.id));
+                                setSelectedAttendanceMembers(prev => prev.filter(id => id !== member.id));
                               } else {
-                                setSelectedChartMembers(prev => [...prev, member.id]);
+                                setSelectedAttendanceMembers(prev => [...prev, member.id]);
                               }
                             }}
                             className={`px-2 py-1 text-xs rounded border transition-all ${
