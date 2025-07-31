@@ -1176,6 +1176,64 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
           {/* Right Sidebar - Attendance Features */}
           <div className="fixed top-0 right-0 w-80 h-full bg-white border-l border-slate-200 shadow-lg overflow-y-auto">
             <div className="p-4 space-y-4">
+              {/* Weekly Attendance Tracking */}
+              <Card className="bg-white">
+                <CardContent className="p-4">
+                  <div className="flex items-center space-x-2 mb-3">
+                    <UserCheck className="w-5 h-5 text-blue-600" />
+                    <h3 className="font-semibold text-slate-900">
+                      Weekly Attendance
+                    </h3>
+                  </div>
+                  <p className="text-xs text-slate-600 mb-3">Mark sync meeting attendance</p>
+                  
+                  <div className="space-y-2">
+                    {podMembers.map((member) => {
+                      const memberAttendance = weeklyAttendance.find(
+                        a => a.podMemberId === member.id && a.weekStartDate === currentWeekStart
+                      );
+                      const isAttended = memberAttendance?.attended || false;
+                      
+                      return (
+                        <div key={member.id} className="flex items-center justify-between p-2 border border-slate-200 rounded text-sm">
+                          <div className="flex items-center space-x-2">
+                            <div className="w-6 h-6 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center text-white text-xs font-medium">
+                              {member.displayName.charAt(0).toUpperCase()}
+                            </div>
+                            <span className="font-medium text-slate-900 truncate">
+                              {member.displayName}
+                            </span>
+                          </div>
+                          
+                          <Button
+                            size="sm"
+                            variant={isAttended ? "default" : "outline"}
+                            onClick={() => updateAttendanceMutation.mutate({
+                              podMemberId: member.id,
+                              attended: !isAttended
+                            })}
+                            disabled={updateAttendanceMutation.isPending}
+                            className={`h-6 px-2 text-xs ${isAttended ? 'bg-green-600 hover:bg-green-700' : ''}`}
+                          >
+                            {isAttended ? (
+                              <Check className="w-3 h-3" />
+                            ) : (
+                              <span>✓</span>
+                            )}
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  
+                  {weeklyAttendance.length > 0 && (
+                    <div className="mt-3 p-2 bg-slate-50 rounded text-xs text-slate-600">
+                      {weeklyAttendance.filter(a => a.attended).length}/{podMembers.length} present
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
               {/* Weekly Attendance Chart */}
               <Card className="bg-white">
                 <CardContent className="p-4">
@@ -1322,64 +1380,6 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                       })}
                     </div>
                   </div>
-                </CardContent>
-              </Card>
-
-              {/* Weekly Attendance Tracking */}
-              <Card className="bg-white">
-                <CardContent className="p-4">
-                  <div className="flex items-center space-x-2 mb-3">
-                    <UserCheck className="w-5 h-5 text-blue-600" />
-                    <h3 className="font-semibold text-slate-900">
-                      Weekly Attendance
-                    </h3>
-                  </div>
-                  <p className="text-xs text-slate-600 mb-3">Mark sync meeting attendance</p>
-                  
-                  <div className="space-y-2">
-                    {podMembers.map((member) => {
-                      const memberAttendance = weeklyAttendance.find(
-                        a => a.podMemberId === member.id && a.weekStartDate === currentWeekStart
-                      );
-                      const isAttended = memberAttendance?.attended || false;
-                      
-                      return (
-                        <div key={member.id} className="flex items-center justify-between p-2 border border-slate-200 rounded text-sm">
-                          <div className="flex items-center space-x-2">
-                            <div className="w-6 h-6 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center text-white text-xs font-medium">
-                              {member.displayName.charAt(0).toUpperCase()}
-                            </div>
-                            <span className="font-medium text-slate-900 truncate">
-                              {member.displayName}
-                            </span>
-                          </div>
-                          
-                          <Button
-                            size="sm"
-                            variant={isAttended ? "default" : "outline"}
-                            onClick={() => updateAttendanceMutation.mutate({
-                              podMemberId: member.id,
-                              attended: !isAttended
-                            })}
-                            disabled={updateAttendanceMutation.isPending}
-                            className={`h-6 px-2 text-xs ${isAttended ? 'bg-green-600 hover:bg-green-700' : ''}`}
-                          >
-                            {isAttended ? (
-                              <Check className="w-3 h-3" />
-                            ) : (
-                              <span>✓</span>
-                            )}
-                          </Button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  
-                  {weeklyAttendance.length > 0 && (
-                    <div className="mt-3 p-2 bg-slate-50 rounded text-xs text-slate-600">
-                      {weeklyAttendance.filter(a => a.attended).length}/{podMembers.length} present
-                    </div>
-                  )}
                 </CardContent>
               </Card>
             </div>
