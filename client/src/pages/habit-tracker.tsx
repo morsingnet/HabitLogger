@@ -1082,45 +1082,11 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
               {/* Weekly Attendance Chart */}
               <Card className="bg-white/80 backdrop-blur-sm">
                 <CardContent className="p-4">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center space-x-2">
-                      <UserCheck className="w-5 h-5 text-blue-600" />
-                      <h3 className="font-semibold text-slate-900">
-                        Weekly Attendance - {currentQuarter}
-                      </h3>
-                    </div>
-                    
-                    {/* Member selector for attendance chart (same as progress chart) */}
-                    <div className="flex items-center space-x-2">
-                      <span className="text-xs text-slate-600">Show:</span>
-                      <div className="flex items-center space-x-1">
-                        {podMembers.map((member) => {
-                          const isSelected = selectedChartMembers.includes(member.id);
-                          const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
-                          const colorIndex = podMembers.findIndex(m => m.id === member.id);
-                          return (
-                            <button
-                              key={member.id}
-                              onClick={() => {
-                                if (isSelected) {
-                                  setSelectedChartMembers(prev => prev.filter(id => id !== member.id));
-                                } else {
-                                  setSelectedChartMembers(prev => [...prev, member.id]);
-                                }
-                              }}
-                              className={`px-2 py-1 text-xs rounded border transition-all ${
-                                isSelected 
-                                  ? 'text-white border-transparent shadow-sm' 
-                                  : 'text-slate-600 border-slate-300 hover:border-slate-400'
-                              }`}
-                              style={isSelected ? { backgroundColor: memberColors[colorIndex] } : {}}
-                            >
-                              {member.displayName}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
+                  <div className="flex items-center space-x-2 mb-3">
+                    <UserCheck className="w-5 h-5 text-blue-600" />
+                    <h3 className="font-semibold text-slate-900">
+                      Weekly Attendance - {currentQuarter}
+                    </h3>
                   </div>
                   
                   <div className="h-32">
@@ -1226,6 +1192,38 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                         </div>
                       );
                     })}
+                  </div>
+                  
+                  {/* Member selector for attendance chart */}
+                  <div className="flex items-center space-x-2 mt-3 pt-3 border-t border-slate-200">
+                    <span className="text-xs text-slate-600">Show members:</span>
+                    <div className="flex items-center space-x-1">
+                      {podMembers.map((member) => {
+                        const isSelected = selectedChartMembers.includes(member.id);
+                        const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                        const colorIndex = podMembers.findIndex(m => m.id === member.id);
+                        return (
+                          <button
+                            key={member.id}
+                            onClick={() => {
+                              if (isSelected) {
+                                setSelectedChartMembers(prev => prev.filter(id => id !== member.id));
+                              } else {
+                                setSelectedChartMembers(prev => [...prev, member.id]);
+                              }
+                            }}
+                            className={`px-2 py-1 text-xs rounded border transition-all ${
+                              isSelected 
+                                ? 'text-white border-transparent shadow-sm' 
+                                : 'text-slate-600 border-slate-300 hover:border-slate-400'
+                            }`}
+                            style={isSelected ? { backgroundColor: memberColors[colorIndex] } : {}}
+                          >
+                            {member.displayName}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </CardContent>
               </Card>
