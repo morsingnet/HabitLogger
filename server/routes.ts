@@ -416,6 +416,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const podId = req.params.podId;
       const userId = req.user.claims.sub;
+      const { durationMinutes } = req.body;
+      
+      // Validate duration (default to 60 if not provided)
+      const totalDuration = durationMinutes && durationMinutes >= 5 && durationMinutes <= 300 ? durationMinutes : 60;
       
       // Verify user is member of this pod
       const userMember = await storage.getCurrentPodMember(userId, podId);
@@ -425,7 +429,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Get pod members to calculate time per member
       const podMembers = await storage.getPodMembers(podId);
-      const timePerMember = Math.floor(60 / podMembers.length); // 60 minutes divided by number of members
+      const timePerMember = Math.floor(totalDuration / podMembers.length);
       
       // Create or update timer session
       let timerSession = await storage.getPodTimerSession(podId);
@@ -448,7 +452,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         timerSession = await storage.createPodTimerSession({
           podId,
           currentMemberId: userMember.id, // Use current user as default
-          totalDurationMinutes: 60,
+          totalDurationMinutes: totalDuration,
           timePerMemberMinutes: timePerMember,
           remainingSeconds: timePerMember * 60,
           status: 'running',

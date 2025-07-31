@@ -67,6 +67,7 @@ export default function HabitTracker() {
   const [showAttendanceModal, setShowAttendanceModal] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
   const [isTimerSticky, setIsTimerSticky] = useState(false);
+  const [timerDuration, setTimerDuration] = useState(60); // Timer duration in minutes
   const { toast } = useToast();
   const { user, isAuthenticated, isLoading } = useAuth();
 
@@ -600,7 +601,9 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
   // Timer mutations
   const startTimerMutation = useMutation({
     mutationFn: async () => {
-      const response = await apiRequest("POST", `/api/pods/${selectedPodId}/timer/start`, {});
+      const response = await apiRequest("POST", `/api/pods/${selectedPodId}/timer/start`, {
+        durationMinutes: timerDuration
+      });
       return response.json();
     },
     onSuccess: () => {
@@ -1135,12 +1138,24 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                       </div>
                       
                       <div className="flex items-center justify-between">
-                        <div className="text-sm text-slate-600">
+                        <div className="flex items-center space-x-3 text-sm text-slate-600">
                           {podMembers.length > 0 && (
-                            <>
-                              {Math.floor(60 / podMembers.length)} min per person
-                            </>
+                            <span>{Math.floor(timerDuration / podMembers.length)} min per person</span>
                           )}
+                          <div className="flex items-center space-x-2">
+                            <label htmlFor="timer-duration" className="text-xs text-slate-500">Duration:</label>
+                            <input
+                              id="timer-duration"
+                              type="number"
+                              min="5"
+                              max="300"
+                              value={timerDuration}
+                              onChange={(e) => setTimerDuration(Number(e.target.value))}
+                              className="w-16 px-2 py-1 text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+                              disabled={timerSession?.status === 'running' || timerSession?.status === 'paused'}
+                            />
+                            <span className="text-xs text-slate-500">min</span>
+                          </div>
                         </div>
                         
                         <div className="flex items-center space-x-2">
@@ -1450,9 +1465,21 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
               </div>
               
               <div className="flex items-center space-x-2">
-                <span className="text-xs text-slate-600">
-                  {podMembers.length > 0 && `${Math.floor(60 / podMembers.length)} min/person`}
-                </span>
+                <div className="flex items-center space-x-2 text-xs text-slate-600">
+                  {podMembers.length > 0 && <span>{Math.floor(timerDuration / podMembers.length)} min/person</span>}
+                  <div className="flex items-center space-x-1">
+                    <input
+                      type="number"
+                      min="5"
+                      max="300"
+                      value={timerDuration}
+                      onChange={(e) => setTimerDuration(Number(e.target.value))}
+                      className="w-12 px-1 py-0.5 text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      disabled={timerSession?.status === 'running' || timerSession?.status === 'paused'}
+                    />
+                    <span>min</span>
+                  </div>
+                </div>
                 
                 {(!timerSession || timerSession.status === 'stopped') && (
                   <Button
