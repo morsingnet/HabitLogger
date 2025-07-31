@@ -1225,17 +1225,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
             </div>
           </div>
 
-          {/* Sidebar Indicator */}
-          <div className={`fixed top-1/2 right-0 transform -translate-y-1/2 transition-all duration-300 ease-in-out z-40 ${
-            showSidebar ? 'opacity-0 pointer-events-none' : 'opacity-100'
-          }`}>
-            <div className="bg-blue-600 text-white px-2 py-3 rounded-l-lg shadow-lg cursor-pointer text-xs font-medium">
-              <div className="flex items-center space-x-1">
-                <UserCheck className="w-3 h-3" />
-                <span className="transform -rotate-90 whitespace-nowrap">Attendance</span>
-              </div>
-            </div>
-          </div>
+          
 
           {/* Right Sidebar - Attendance Features */}
           <div className={`fixed top-0 right-0 w-80 h-full bg-white border-l border-slate-200 shadow-lg overflow-y-auto transform transition-transform duration-300 ease-in-out z-50 ${
