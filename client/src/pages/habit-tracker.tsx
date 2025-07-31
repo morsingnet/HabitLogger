@@ -66,6 +66,7 @@ export default function HabitTracker() {
   const [selectedChartMembers, setSelectedChartMembers] = useState<string[]>([]);
   const [showAttendanceModal, setShowAttendanceModal] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
+  const [isTimerSticky, setIsTimerSticky] = useState(false);
   const { toast } = useToast();
   const { user, isAuthenticated, isLoading } = useAuth();
 
@@ -84,6 +85,20 @@ export default function HabitTracker() {
 
     window.addEventListener('mousemove', handleMouseMove);
     return () => window.removeEventListener('mousemove', handleMouseMove);
+  }, []);
+
+  // Sticky timer functionality
+  useEffect(() => {
+    const handleScroll = () => {
+      const timerSection = document.getElementById('timer-section');
+      if (timerSection) {
+        const rect = timerSection.getBoundingClientRect();
+        setIsTimerSticky(rect.bottom < 0);
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll);
+    return () => window.removeEventListener('scroll', handleScroll);
   }, []);
   
   // Redirect to login if not authenticated
@@ -1102,7 +1117,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                   </Card>
 
                   {/* Pod Timer */}
-                  <Card className="bg-white/80 backdrop-blur-sm">
+                  <Card id="timer-section" className="bg-white/80 backdrop-blur-sm">
                     <CardContent className="p-4">
                       <div className="flex items-center justify-between mb-3">
                         <div className="flex items-center space-x-2">
@@ -1419,7 +1434,90 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
         </div>
       )}
 
-      <main className="max-w-6xl mx-auto px-4 py-8"> {/* Remove right padding since sidebar is now overlay */}
+      {/* Sticky Timer Bar */}
+      {isTimerSticky && selectedMemberId && (
+        <div className="fixed top-0 left-0 right-0 bg-white/95 backdrop-blur-sm border-b border-slate-200 shadow-lg z-30">
+          <div className="max-w-6xl mx-auto px-4 py-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <Clock className="w-4 h-4 text-orange-600" />
+                <span className="font-medium text-slate-900 text-sm">Pod Timer</span>
+                {timerSession && (
+                  <div className="text-sm font-mono font-bold text-slate-900">
+                    {formatTime(timerSession.remainingSeconds || 0)}
+                  </div>
+                )}
+              </div>
+              
+              <div className="flex items-center space-x-2">
+                <span className="text-xs text-slate-600">
+                  {podMembers.length > 0 && `${Math.floor(60 / podMembers.length)} min/person`}
+                </span>
+                
+                {(!timerSession || timerSession.status === 'stopped') && (
+                  <Button
+                    size="sm"
+                    onClick={() => startTimerMutation.mutate()}
+                    disabled={startTimerMutation.isPending}
+                    className="h-7 px-3 text-xs"
+                  >
+                    <Play className="w-3 h-3 mr-1" />
+                    Start
+                  </Button>
+                )}
+                
+                {timerSession?.status === 'running' && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => pauseTimerMutation.mutate()}
+                      disabled={pauseTimerMutation.isPending}
+                      className="h-7 px-2"
+                    >
+                      <Pause className="w-3 h-3" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => stopTimerMutation.mutate()}
+                      disabled={stopTimerMutation.isPending}
+                      className="h-7 px-2"
+                    >
+                      <Square className="w-3 h-3" />
+                    </Button>
+                  </>
+                )}
+                
+                {timerSession?.status === 'paused' && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => startTimerMutation.mutate()}
+                      disabled={startTimerMutation.isPending}
+                      className="h-7 px-2"
+                    >
+                      <Play className="w-3 h-3" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => stopTimerMutation.mutate()}
+                      disabled={stopTimerMutation.isPending}
+                      className="h-7 px-2"
+                    >
+                      <Square className="w-3 h-3" />
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <main className={`max-w-6xl mx-auto px-4 py-8 ${isTimerSticky ? 'pt-16' : ''}`}> {/* Add top padding when sticky timer is shown */}
         {/* Week Navigation */}
         <Card className="mb-6">
           <CardContent className="p-6">
