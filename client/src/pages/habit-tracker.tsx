@@ -901,186 +901,283 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
         </div>
       </div>
 
-      {/* Quarterly Goals and Timer Section */}
+      {/* Main Layout with Sidebar */}
       {selectedMemberId && (
-        <div className="bg-gradient-to-r from-indigo-50 to-blue-50 border-b border-slate-200">
-          <div className="max-w-6xl mx-auto px-4 py-4">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Quarterly Goals */}
-              <Card className="bg-white/80 backdrop-blur-sm">
-                <CardContent className="p-4">
-                  <div className="flex items-center space-x-2 mb-3">
-                    <Target className="w-5 h-5 text-indigo-600" />
-                    <h3 className="font-semibold text-slate-900">
-                      {currentQuarter} Goals - {podMembers.find(m => m.id === selectedMemberId)?.displayName}
-                    </h3>
-                  </div>
-                  <Textarea
-                    value={quarterlyGoals?.goals || ''}
-                    onChange={(e) => updateGoalsMutation.mutate(e.target.value)}
-                    placeholder="Enter your quarterly goals and aspirations..."
-                    className="min-h-20 text-sm"
-                    disabled={updateGoalsMutation.isPending}
-                  />
-                  {updateGoalsMutation.isPending && (
-                    <div className="text-xs text-slate-500 mt-1">Saving...</div>
-                  )}
-                  
-                  {/* Weekly Progress Chart - Selected Pod Members */}
-                  <div className="mt-4 border-t pt-4">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center space-x-2">
-                        <TrendingUp className="w-4 h-4 text-green-600" />
-                        <h4 className="text-sm font-medium text-slate-700">Weekly Score for {currentQuarter}</h4>
+        <div className="flex min-h-screen bg-slate-50">
+          {/* Main Content Area */}
+          <div className="flex-1 pr-80"> {/* Add right padding for sidebar */}
+            {/* Quarterly Goals and Timer Section */}
+            <div className="bg-gradient-to-r from-indigo-50 to-blue-50 border-b border-slate-200">
+              <div className="max-w-4xl mx-auto px-4 py-4">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Quarterly Goals */}
+                  <Card className="bg-white/80 backdrop-blur-sm">
+                    <CardContent className="p-4">
+                      <div className="flex items-center space-x-2 mb-3">
+                        <Target className="w-5 h-5 text-indigo-600" />
+                        <h3 className="font-semibold text-slate-900">
+                          {currentQuarter} Goals - {podMembers.find(m => m.id === selectedMemberId)?.displayName}
+                        </h3>
                       </div>
+                      <Textarea
+                        value={quarterlyGoals?.goals || ''}
+                        onChange={(e) => updateGoalsMutation.mutate(e.target.value)}
+                        placeholder="Enter your quarterly goals and aspirations..."
+                        className="min-h-20 text-sm"
+                        disabled={updateGoalsMutation.isPending}
+                      />
+                      {updateGoalsMutation.isPending && (
+                        <div className="text-xs text-slate-500 mt-1">Saving...</div>
+                      )}
                       
-                      {/* Member Selection for Chart */}
-                      <div className="flex items-center space-x-2">
-                        <span className="text-xs text-slate-600">Show:</span>
-                        <div className="flex items-center space-x-1">
-                          {podMembers.map((member) => {
-                            const isSelected = selectedChartMembers.includes(member.id);
-                            const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
-                            const colorIndex = podMembers.findIndex(m => m.id === member.id);
-                            return (
-                              <button
-                                key={member.id}
-                                onClick={() => {
-                                  if (isSelected) {
-                                    setSelectedChartMembers(prev => prev.filter(id => id !== member.id));
-                                  } else {
-                                    setSelectedChartMembers(prev => [...prev, member.id]);
-                                  }
-                                }}
-                                className={`px-2 py-1 text-xs rounded border transition-all ${
-                                  isSelected 
-                                    ? 'text-white border-transparent shadow-sm' 
-                                    : 'text-slate-600 border-slate-300 hover:border-slate-400'
-                                }`}
-                                style={isSelected ? { backgroundColor: memberColors[colorIndex] } : {}}
-                              >
-                                {member.displayName}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                    
-                    <div className="h-40">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart
-                          data={quarterWeeks.map((weekStart, index) => {
-                            const weekEnd = new Date(weekStart);
-                            weekEnd.setDate(weekEnd.getDate() + 6);
-                            
-                            const weekData: any = {
-                              week: `W${index + 1}`,
-                              date: weekStart.toISOString().split('T')[0]
-                            };
-                            
-                            // Calculate progress for each pod member
-                            allMembersQuarterData.forEach((memberData) => {
-                              const { member, habits: memberHabits, completions: memberCompletions } = memberData;
-                              
-                              const weekCompletions = memberCompletions.filter((completion: any) => {
-                                const completionDate = new Date(completion.date);
-                                return completionDate >= weekStart && completionDate <= weekEnd && completion.completed;
-                              });
-                              
-                              const totalPossibleCompletions = memberHabits.length * 7; // 7 days per week
-                              const completionRate = totalPossibleCompletions > 0 ? 
-                                (weekCompletions.length / totalPossibleCompletions) * 100 : 0;
-                              
-                              weekData[member.displayName] = Math.round(completionRate);
-                            });
-                            
-                            return weekData;
-                          })}
-                          margin={{ top: 5, right: 10, left: 10, bottom: 5 }}
-                        >
-                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                          <XAxis 
-                            dataKey="week" 
-                            tick={{ fontSize: 11, fill: '#64748b' }}
-                            stroke="#94a3b8"
-                          />
-                          <YAxis 
-                            domain={[0, 100]}
-                            tick={{ fontSize: 11, fill: '#64748b' }}
-                            stroke="#94a3b8"
-                          />
-                          <Tooltip 
-                            content={({ active, payload, label }) => {
-                              if (active && payload && payload.length) {
-                                const data = payload[0].payload;
+                      {/* Weekly Progress Chart - Selected Pod Members */}
+                      <div className="mt-4 border-t pt-4">
+                        <div className="flex items-center justify-between mb-3">
+                          <div className="flex items-center space-x-2">
+                            <TrendingUp className="w-4 h-4 text-green-600" />
+                            <h4 className="text-sm font-medium text-slate-700">Weekly Score for {currentQuarter}</h4>
+                          </div>
+                          
+                          {/* Member Selection for Chart */}
+                          <div className="flex items-center space-x-2">
+                            <span className="text-xs text-slate-600">Show:</span>
+                            <div className="flex items-center space-x-1">
+                              {podMembers.map((member) => {
+                                const isSelected = selectedChartMembers.includes(member.id);
+                                const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                                const colorIndex = podMembers.findIndex(m => m.id === member.id);
                                 return (
-                                  <div className="bg-white p-3 border rounded shadow-lg text-xs">
-                                    <p className="font-medium mb-1">{label}</p>
-                                    <p className="text-slate-500 mb-2">{new Date(data.date).toLocaleDateString()}</p>
-                                    {allMembersQuarterData.map((memberData, index) => {
-                                      const memberName = memberData.member.displayName;
-                                      const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
-                                      // Find the color index based on the original pod member order
-                                      const originalIndex = podMembers.findIndex(m => m.id === memberData.member.id);
-                                      return (
-                                        <p key={memberName} style={{ color: memberColors[originalIndex] }}>
-                                          {memberName}: {data[memberName]}%
-                                        </p>
-                                      );
-                                    })}
-                                  </div>
+                                  <button
+                                    key={member.id}
+                                    onClick={() => {
+                                      if (isSelected) {
+                                        setSelectedChartMembers(prev => prev.filter(id => id !== member.id));
+                                      } else {
+                                        setSelectedChartMembers(prev => [...prev, member.id]);
+                                      }
+                                    }}
+                                    className={`px-2 py-1 text-xs rounded border transition-all ${
+                                      isSelected 
+                                        ? 'text-white border-transparent shadow-sm' 
+                                        : 'text-slate-600 border-slate-300 hover:border-slate-400'
+                                    }`}
+                                    style={isSelected ? { backgroundColor: memberColors[colorIndex] } : {}}
+                                  >
+                                    {member.displayName}
+                                  </button>
                                 );
-                              }
-                              return null;
-                            }}
-                          />
-                          {/* Render a line for each selected pod member */}
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                        
+                        <div className="h-40">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <LineChart
+                              data={quarterWeeks.map((weekStart, index) => {
+                                const weekEnd = new Date(weekStart);
+                                weekEnd.setDate(weekEnd.getDate() + 6);
+                                
+                                const weekData: any = {
+                                  week: `W${index + 1}`,
+                                  date: weekStart.toISOString().split('T')[0]
+                                };
+                                
+                                // Calculate progress for each pod member
+                                allMembersQuarterData.forEach((memberData) => {
+                                  const { member, habits: memberHabits, completions: memberCompletions } = memberData;
+                                  
+                                  const weekCompletions = memberCompletions.filter((completion: any) => {
+                                    const completionDate = new Date(completion.date);
+                                    return completionDate >= weekStart && completionDate <= weekEnd && completion.completed;
+                                  });
+                                  
+                                  const totalPossibleCompletions = memberHabits.length * 7; // 7 days per week
+                                  const completionRate = totalPossibleCompletions > 0 ? 
+                                    (weekCompletions.length / totalPossibleCompletions) * 100 : 0;
+                                  
+                                  weekData[member.displayName] = Math.round(completionRate);
+                                });
+                                
+                                return weekData;
+                              })}
+                              margin={{ top: 5, right: 10, left: 10, bottom: 5 }}
+                            >
+                              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                              <XAxis 
+                                dataKey="week" 
+                                tick={{ fontSize: 11, fill: '#64748b' }}
+                                stroke="#94a3b8"
+                              />
+                              <YAxis 
+                                domain={[0, 100]}
+                                tick={{ fontSize: 11, fill: '#64748b' }}
+                                stroke="#94a3b8"
+                              />
+                              <Tooltip 
+                                content={({ active, payload, label }) => {
+                                  if (active && payload && payload.length) {
+                                    const data = payload[0].payload;
+                                    return (
+                                      <div className="bg-white p-3 border rounded shadow-lg text-xs">
+                                        <p className="font-medium mb-1">{label}</p>
+                                        <p className="text-slate-500 mb-2">{new Date(data.date).toLocaleDateString()}</p>
+                                        {allMembersQuarterData.map((memberData, index) => {
+                                          const memberName = memberData.member.displayName;
+                                          const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                                          // Find the color index based on the original pod member order
+                                          const originalIndex = podMembers.findIndex(m => m.id === memberData.member.id);
+                                          return (
+                                            <p key={memberName} style={{ color: memberColors[originalIndex] }}>
+                                              {memberName}: {data[memberName]}%
+                                            </p>
+                                          );
+                                        })}
+                                      </div>
+                                    );
+                                  }
+                                  return null;
+                                }}
+                              />
+                              {/* Render a line for each selected pod member */}
+                              {allMembersQuarterData.map((memberData, index) => {
+                                const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                                const memberName = memberData.member.displayName;
+                                // Find the color index based on the original pod member order
+                                const originalIndex = podMembers.findIndex(m => m.id === memberData.member.id);
+                                return (
+                                  <Line 
+                                    key={memberName}
+                                    type="monotone" 
+                                    dataKey={memberName}
+                                    stroke={memberColors[originalIndex]}
+                                    strokeWidth={2}
+                                    dot={{ r: 3, fill: memberColors[originalIndex] }}
+                                    activeDot={{ r: 4, fill: memberColors[originalIndex] }}
+                                  />
+                                );
+                              })}
+                            </LineChart>
+                          </ResponsiveContainer>
+                        </div>
+                        
+                        {/* Legend */}
+                        <div className="flex flex-wrap gap-3 mt-2">
                           {allMembersQuarterData.map((memberData, index) => {
                             const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
                             const memberName = memberData.member.displayName;
                             // Find the color index based on the original pod member order
                             const originalIndex = podMembers.findIndex(m => m.id === memberData.member.id);
                             return (
-                              <Line 
-                                key={memberName}
-                                type="monotone" 
-                                dataKey={memberName}
-                                stroke={memberColors[originalIndex]}
-                                strokeWidth={2}
-                                dot={{ r: 3, fill: memberColors[originalIndex] }}
-                                activeDot={{ r: 4, fill: memberColors[originalIndex] }}
-                              />
+                              <div key={memberName} className="flex items-center space-x-1">
+                                <div 
+                                  className="w-3 h-3 rounded"
+                                  style={{ backgroundColor: memberColors[originalIndex] }}
+                                />
+                                <span className="text-xs text-slate-600">{memberName}</span>
+                              </div>
                             );
                           })}
-                        </LineChart>
-                      </ResponsiveContainer>
-                    </div>
-                    
-                    {/* Legend */}
-                    <div className="flex flex-wrap gap-3 mt-2">
-                      {allMembersQuarterData.map((memberData, index) => {
-                        const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
-                        const memberName = memberData.member.displayName;
-                        // Find the color index based on the original pod member order
-                        const originalIndex = podMembers.findIndex(m => m.id === memberData.member.id);
-                        return (
-                          <div key={memberName} className="flex items-center space-x-1">
-                            <div 
-                              className="w-3 h-3 rounded"
-                              style={{ backgroundColor: memberColors[originalIndex] }}
-                            />
-                            <span className="text-xs text-slate-600">{memberName}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
 
+                  {/* Pod Timer */}
+                  <Card className="bg-white/80 backdrop-blur-sm">
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center space-x-2">
+                          <Clock className="w-5 h-5 text-orange-600" />
+                          <h3 className="font-semibold text-slate-900">Pod Timer</h3>
+                        </div>
+                        {timerSession && (
+                          <div className="text-lg font-mono font-bold text-slate-900">
+                            {formatTime(timerSession.remainingSeconds || 0)}
+                            <div className="text-xs text-slate-500">
+                              Status: {timerSession.status} | Remaining: {timerSession.remainingSeconds}s
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      
+                      <div className="flex items-center justify-between">
+                        <div className="text-sm text-slate-600">
+                          {podMembers.length > 0 && (
+                            <>
+                              {Math.floor(60 / podMembers.length)} min per person
+                            </>
+                          )}
+                        </div>
+                        
+                        <div className="flex items-center space-x-2">
+                          {(!timerSession || timerSession.status === 'stopped') && (
+                            <Button
+                              size="sm"
+                              onClick={() => startTimerMutation.mutate()}
+                              disabled={startTimerMutation.isPending}
+                              className="flex items-center space-x-1"
+                            >
+                              <Play className="w-3 h-3" />
+                              <span>Start Timer</span>
+                            </Button>
+                          )}
+                          
+                          {timerSession?.status === 'running' && (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => pauseTimerMutation.mutate()}
+                                disabled={pauseTimerMutation.isPending}
+                              >
+                                <Pause className="w-3 h-3" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => stopTimerMutation.mutate()}
+                                disabled={stopTimerMutation.isPending}
+                              >
+                                <Square className="w-3 h-3" />
+                              </Button>
+                            </>
+                          )}
+                          
+                          {timerSession?.status === 'paused' && (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => startTimerMutation.mutate()}
+                                disabled={startTimerMutation.isPending}
+                              >
+                                <Play className="w-3 h-3" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => stopTimerMutation.mutate()}
+                                disabled={stopTimerMutation.isPending}
+                              >
+                                <Square className="w-3 h-3" />
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Sidebar - Attendance Features */}
+          <div className="fixed top-0 right-0 w-80 h-full bg-white border-l border-slate-200 shadow-lg overflow-y-auto">
+            <div className="p-4 space-y-4">
               {/* Weekly Attendance Chart */}
-              <Card className="bg-white/80 backdrop-blur-sm">
+              <Card className="bg-white">
                 <CardContent className="p-4">
                   <div className="flex items-center space-x-2 mb-3">
                     <UserCheck className="w-5 h-5 text-blue-600" />
@@ -1089,7 +1186,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                     </h3>
                   </div>
                   
-                  <div className="h-32">
+                  <div className="h-48">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart
                         data={quarterWeeks.map((weekStart, index) => {
@@ -1175,7 +1272,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                   </div>
                   
                   {/* Attendance Legend */}
-                  <div className="flex flex-wrap gap-3 mt-2">
+                  <div className="flex flex-wrap gap-2 mt-2">
                     {selectedChartMembers.map((memberId) => {
                       const member = podMembers.find(m => m.id === memberId);
                       if (!member) return null;
@@ -1195,9 +1292,9 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                   </div>
                   
                   {/* Member selector for attendance chart */}
-                  <div className="flex items-center space-x-2 mt-3 pt-3 border-t border-slate-200">
-                    <span className="text-xs text-slate-600">Show members:</span>
-                    <div className="flex items-center space-x-1">
+                  <div className="flex flex-col space-y-2 mt-3 pt-3 border-t border-slate-200">
+                    <span className="text-xs text-slate-600 font-medium">Show members in chart:</span>
+                    <div className="flex flex-wrap gap-1">
                       {podMembers.map((member) => {
                         const isSelected = selectedChartMembers.includes(member.id);
                         const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
@@ -1228,158 +1325,69 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                 </CardContent>
               </Card>
 
-              {/* Pod Timer and Weekly Attendance */}
-              <div className="space-y-4">
-                {/* Pod Timer */}
-                <Card className="bg-white/80 backdrop-blur-sm">
-                  <CardContent className="p-4">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center space-x-2">
-                        <Clock className="w-5 h-5 text-orange-600" />
-                        <h3 className="font-semibold text-slate-900">Pod Timer</h3>
-                      </div>
-                      {timerSession && (
-                        <div className="text-lg font-mono font-bold text-slate-900">
-                          {formatTime(timerSession.remainingSeconds || 0)}
-                          <div className="text-xs text-slate-500">
-                            Status: {timerSession.status} | Remaining: {timerSession.remainingSeconds}s
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                    
-                    <div className="flex items-center justify-between">
-                      <div className="text-sm text-slate-600">
-                        {podMembers.length > 0 && (
-                          <>
-                            {Math.floor(60 / podMembers.length)} min per person
-                          </>
-                        )}
-                      </div>
+              {/* Weekly Attendance Tracking */}
+              <Card className="bg-white">
+                <CardContent className="p-4">
+                  <div className="flex items-center space-x-2 mb-3">
+                    <UserCheck className="w-5 h-5 text-blue-600" />
+                    <h3 className="font-semibold text-slate-900">
+                      Weekly Attendance
+                    </h3>
+                  </div>
+                  <p className="text-xs text-slate-600 mb-3">Mark sync meeting attendance</p>
+                  
+                  <div className="space-y-2">
+                    {podMembers.map((member) => {
+                      const memberAttendance = weeklyAttendance.find(
+                        a => a.podMemberId === member.id && a.weekStartDate === currentWeekStart
+                      );
+                      const isAttended = memberAttendance?.attended || false;
                       
-                      <div className="flex items-center space-x-2">
-                        {(!timerSession || timerSession.status === 'stopped') && (
+                      return (
+                        <div key={member.id} className="flex items-center justify-between p-2 border border-slate-200 rounded text-sm">
+                          <div className="flex items-center space-x-2">
+                            <div className="w-6 h-6 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center text-white text-xs font-medium">
+                              {member.displayName.charAt(0).toUpperCase()}
+                            </div>
+                            <span className="font-medium text-slate-900 truncate">
+                              {member.displayName}
+                            </span>
+                          </div>
+                          
                           <Button
                             size="sm"
-                            onClick={() => startTimerMutation.mutate()}
-                            disabled={startTimerMutation.isPending}
-                            className="flex items-center space-x-1"
+                            variant={isAttended ? "default" : "outline"}
+                            onClick={() => updateAttendanceMutation.mutate({
+                              podMemberId: member.id,
+                              attended: !isAttended
+                            })}
+                            disabled={updateAttendanceMutation.isPending}
+                            className={`h-6 px-2 text-xs ${isAttended ? 'bg-green-600 hover:bg-green-700' : ''}`}
                           >
-                            <Play className="w-3 h-3" />
-                            <span>Start Timer</span>
+                            {isAttended ? (
+                              <Check className="w-3 h-3" />
+                            ) : (
+                              <span>✓</span>
+                            )}
                           </Button>
-                        )}
-                        
-                        {timerSession?.status === 'running' && (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => pauseTimerMutation.mutate()}
-                              disabled={pauseTimerMutation.isPending}
-                            >
-                              <Pause className="w-3 h-3" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => stopTimerMutation.mutate()}
-                              disabled={stopTimerMutation.isPending}
-                            >
-                              <Square className="w-3 h-3" />
-                            </Button>
-                          </>
-                        )}
-                        
-                        {timerSession?.status === 'paused' && (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => startTimerMutation.mutate()}
-                              disabled={startTimerMutation.isPending}
-                            >
-                              <Play className="w-3 h-3" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => stopTimerMutation.mutate()}
-                              disabled={stopTimerMutation.isPending}
-                            >
-                              <Square className="w-3 h-3" />
-                            </Button>
-                          </>
-                        )}
-                      </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  
+                  {weeklyAttendance.length > 0 && (
+                    <div className="mt-3 p-2 bg-slate-50 rounded text-xs text-slate-600">
+                      {weeklyAttendance.filter(a => a.attended).length}/{podMembers.length} present
                     </div>
-                  </CardContent>
-                </Card>
-
-                {/* Weekly Attendance */}
-                <Card className="bg-white/80 backdrop-blur-sm">
-                  <CardContent className="p-4">
-                    <div className="flex items-center space-x-2 mb-3">
-                      <UserCheck className="w-5 h-5 text-blue-600" />
-                      <h3 className="font-semibold text-slate-900">
-                        Weekly Attendance
-                      </h3>
-                    </div>
-                    <p className="text-xs text-slate-600 mb-3">Mark sync meeting attendance</p>
-                    
-                    <div className="space-y-2">
-                      {podMembers.map((member) => {
-                        const memberAttendance = weeklyAttendance.find(
-                          a => a.podMemberId === member.id && a.weekStartDate === currentWeekStart
-                        );
-                        const isAttended = memberAttendance?.attended || false;
-                        
-                        return (
-                          <div key={member.id} className="flex items-center justify-between p-2 border border-slate-200 rounded text-sm">
-                            <div className="flex items-center space-x-2">
-                              <div className="w-6 h-6 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center text-white text-xs font-medium">
-                                {member.displayName.charAt(0).toUpperCase()}
-                              </div>
-                              <span className="font-medium text-slate-900 truncate">
-                                {member.displayName}
-                              </span>
-                            </div>
-                            
-                            <Button
-                              size="sm"
-                              variant={isAttended ? "default" : "outline"}
-                              onClick={() => updateAttendanceMutation.mutate({
-                                podMemberId: member.id,
-                                attended: !isAttended
-                              })}
-                              disabled={updateAttendanceMutation.isPending}
-                              className={`h-6 px-2 text-xs ${isAttended ? 'bg-green-600 hover:bg-green-700' : ''}`}
-                            >
-                              {isAttended ? (
-                                <Check className="w-3 h-3" />
-                              ) : (
-                                <span>✓</span>
-                              )}
-                            </Button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    
-                    {weeklyAttendance.length > 0 && (
-                      <div className="mt-3 p-2 bg-slate-50 rounded text-xs text-slate-600">
-                        {weeklyAttendance.filter(a => a.attended).length}/{podMembers.length} present
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              </div>
+                  )}
+                </CardContent>
+              </Card>
             </div>
           </div>
         </div>
       )}
 
-      <main className="max-w-6xl mx-auto px-4 py-8">
+      <main className="max-w-4xl mx-auto px-4 py-8 pr-80"> {/* Add right padding for sidebar */}
         {/* Week Navigation */}
         <Card className="mb-6">
           <CardContent className="p-6">
