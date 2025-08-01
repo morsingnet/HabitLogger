@@ -1225,8 +1225,6 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
             </div>
           </div>
 
-          
-
           {/* Right Sidebar - Attendance Features */}
           <div className={`fixed top-0 right-0 w-80 h-full bg-white border-l border-slate-200 shadow-lg overflow-y-auto transform transition-transform duration-300 ease-in-out z-50 ${
             showSidebar ? 'translate-x-0' : 'translate-x-full'
@@ -1538,11 +1536,11 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
         </div>
       )}
 
-      <main className={`max-w-6xl mx-auto px-4 py-8 ${isTimerSticky ? 'pt-16' : ''}`}> {/* Add top padding when sticky timer is shown */}
+      <main className={`max-w-6xl mx-auto px-4 py-6 ${isTimerSticky ? 'pt-16' : ''}`}>
         {/* Week Navigation */}
-        <Card className="mb-6">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between mb-6">
+        <Card className="mb-4">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between mb-4">
               <Button
                 variant="ghost"
                 onClick={handlePreviousWeek}
@@ -1569,9 +1567,9 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
         </Card>
 
         {/* Weekly Summary */}
-        <Card className="mb-6">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between mb-4">
+        <Card className="mb-4">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-semibold text-slate-900">Weekly Progress</h3>
               <div className="text-sm text-slate-600">
                 {stats.totalCompleted}/{stats.totalTarget} completed ({stats.overallPercentage}%)
@@ -1587,9 +1585,9 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
         </Card>
 
         {/* Habit Tracker Grid */}
-        <Card className="overflow-hidden mb-8">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between mb-4">
+        <Card className="overflow-hidden mb-4">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-semibold text-slate-900">Habit Tracker</h3>
               <Button
                 onClick={handleAddHabit}
@@ -1695,7 +1693,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
         </Card>
 
         {/* Daily Notes */}
-        <div className="mb-8">
+        <div className="mb-4">
           <h3 className="text-lg font-semibold text-slate-900 mb-4">Daily Notes</h3>
           
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -1728,12 +1726,10 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
           </div>
         </div>
 
-
-
         {/* Habit Details */}
         <Card>
-          <CardContent className="p-6">
-            <h3 className="text-lg font-semibold text-slate-900 mb-4">Habit Details</h3>
+          <CardContent className="p-4">
+            <h3 className="text-lg font-semibold text-slate-900 mb-3">Habit Details</h3>
             
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {stats.habitStats?.map((habitStat) => (
