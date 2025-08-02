@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
-import { insertHabitSchema, updateHabitSchema, insertHabitCompletionSchema, insertDailyNotesSchema, insertPodSchema, insertPodMemberSchema, insertQuarterlyGoalsSchema, insertYearlyGoalsSchema, insertWeeklyWinsSchema, insertPodTimerSessionSchema, insertWeeklyAttendanceSchema } from "@shared/schema";
+import { insertHabitSchema, updateHabitSchema, insertHabitCompletionSchema, insertDailyNotesSchema, insertPodSchema, insertPodMemberSchema, insertQuarterlyGoalsSchema, insertYearlyGoalsSchema, insertPodTimerSessionSchema, insertWeeklyAttendanceSchema } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -423,40 +423,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       console.error("Error updating yearly goals:", error);
       res.status(500).json({ message: "Failed to update yearly goals" });
-    }
-  });
-
-  // Weekly wins routes
-  app.get("/api/pods/:podId/members/:memberId/weekly-wins/:weekStartDate", isAuthenticated, async (req: any, res) => {
-    try {
-      const { podId, memberId, weekStartDate } = req.params;
-      const userId = req.user.claims.sub;
-      
-      // Verify user is member of this pod
-      const userMember = await storage.getCurrentPodMember(userId, podId);
-      if (!userMember) {
-        return res.status(403).json({ message: "Access denied" });
-      }
-      
-      const wins = await storage.getWeeklyWins(memberId, weekStartDate);
-      res.json(wins || { wins: "" });
-    } catch (error) {
-      console.error("Error fetching weekly wins:", error);
-      res.status(500).json({ message: "Failed to fetch weekly wins" });
-    }
-  });
-
-  app.post("/api/weekly-wins", isAuthenticated, async (req: any, res) => {
-    try {
-      const winsData = insertWeeklyWinsSchema.parse(req.body);
-      const wins = await storage.upsertWeeklyWins(winsData);
-      res.json(wins);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
-      }
-      console.error("Error updating weekly wins:", error);
-      res.status(500).json({ message: "Failed to update weekly wins" });
     }
   });
 
