@@ -981,7 +981,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
       const habitCompletions = completions.filter(c => c.habitId === habit.id && c.completed);
       const completed = habitCompletions.length;
       const target = habit.weeklyTarget || 7;
-      const percentage = target > 0 ? Math.round((completed / target) * 100) : 0;
+      const percentage = target > 0 ? Math.min(100, Math.round((completed / target) * 100)) : 0;
       return {
         id: habit.id,
         name: habit.name,
@@ -993,7 +993,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
 
     const totalCompleted = completions.filter(c => c.completed).length;
     const totalTarget = habits.reduce((sum, habit) => sum + (habit.weeklyTarget || 7), 0);
-    const overallPercentage = totalTarget > 0 ? Math.round((totalCompleted / totalTarget) * 100) : 0;
+    const overallPercentage = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
     
     // Calculate streak (simplified - consecutive days with at least one habit completed)
     let streak = 0;
@@ -1217,7 +1217,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                   const completionRate = totalPossibleCompletions > 0 ? 
                                     (weekCompletions.length / totalPossibleCompletions) * 100 : 0;
                                   
-                                  weekData[member.displayName] = Math.round(completionRate);
+                                  weekData[member.displayName] = Math.min(100, Math.round(completionRate));
                                 });
                                 
                                 return weekData;

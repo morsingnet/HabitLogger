@@ -323,14 +323,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Calculate summary statistics
       const totalCompletions = completions.filter(c => c.completed).length;
       const totalTarget = habits.reduce((sum, habit) => sum + (habit.weeklyTarget || 7), 0);
-      const overallCompletionRate = totalPossible > 0 ? Math.round((totalCompletions / totalPossible) * 100) : 0;
+      const overallCompletionRate = totalPossible > 0 ? Math.min(100, Math.round((totalCompletions / totalPossible) * 100)) : 0;
       
       const exportData = {
         week: weekTitle,
         dateRange: { start: startDate, end: endDate },
         habits: habits.map(habit => {
           const habitCompletions = completions.filter(c => c.habitId === habit.id && c.completed).length;
-          const completionRate = daysInRange > 0 ? Math.round((habitCompletions / daysInRange) * 100) : 0;
+          const completionRate = daysInRange > 0 ? Math.min(100, Math.round((habitCompletions / daysInRange) * 100)) : 0;
           return {
             name: habit.name,
             weeklyTarget: habit.weeklyTarget || 7,
