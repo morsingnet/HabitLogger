@@ -11,7 +11,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { formatDate, getWeekDates, getWeekRange, formatWeekTitle, getDayName, getShortDayName, getDateNumber } from "@/lib/utils";
-import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit, Pod, PodMember, QuarterlyGoals, YearlyGoals, PodTimerSession, WeeklyAttendance } from "@shared/schema";
+import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit, Pod, PodMember, QuarterlyGoals, YearlyGoals, PodTimerSession, WeeklyAttendance, WeeklyNotes } from "@shared/schema";
 
 function getQuarterFromDate(date: Date): string {
   const year = date.getFullYear();
@@ -170,6 +170,12 @@ export default function HabitTracker() {
   const [editingHabitNames, setEditingHabitNames] = useState<Record<number, string>>({});
   const [editingQuarterlyGoals, setEditingQuarterlyGoals] = useState<string>("");
   const [editingYearlyGoals, setEditingYearlyGoals] = useState<string>("");
+  const [editingWeeklyNotes, setEditingWeeklyNotes] = useState({
+    lastWeeksCommitments: "",
+    nextWeeksCommitments: "",
+    struggledHabits: "",
+    workedHabits: ""
+  });
   const habitNameTimersRef = useRef<Record<number, NodeJS.Timeout>>({});
   const { toast } = useToast();
   const { user, isAuthenticated, isLoading } = useAuth();
@@ -430,6 +436,21 @@ export default function HabitTracker() {
     enabled: isAuthenticated && !!selectedPodId && podMembers.length > 0,
   });
 
+  // Fetch weekly notes for the week
+  const { data: weeklyNotes = {}, isLoading: weeklyNotesLoading } = useQuery<WeeklyNotes>({
+    queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "weekly-notes", currentWeekStart],
+    queryFn: async () => {
+      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/weekly-notes/${currentWeekStart}`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId,
+  });
+
   // Auto-select first pod and current user as default member
   useEffect(() => {
     if (pods.length > 0 && !selectedPodId) {
@@ -460,6 +481,18 @@ export default function HabitTracker() {
       }
     }
   }, [podMembers, selectedMemberId, user, selectedProgressMembers.length, selectedAttendanceMembers.length]);
+
+  // Set editing state when weekly notes load
+  useEffect(() => {
+    if (weeklyNotes && Object.keys(weeklyNotes).length > 0) {
+      setEditingWeeklyNotes({
+        lastWeeksCommitments: weeklyNotes.lastWeeksCommitments || "",
+        nextWeeksCommitments: weeklyNotes.nextWeeksCommitments || "",
+        struggledHabits: weeklyNotes.struggledHabits || "",
+        workedHabits: weeklyNotes.workedHabits || ""
+      });
+    }
+  }, [weeklyNotes]);
 
   // Update habit mutation
   const updateHabitMutation = useMutation({
@@ -619,6 +652,34 @@ export default function HabitTracker() {
         variant: "destructive",
       });
     },
+  });
+
+  // Save weekly notes mutation
+  const saveWeeklyNotesMutation = useMutation({
+    mutationFn: async (notesData: typeof editingWeeklyNotes) => {
+      return apiRequest("POST", '/api/weekly-notes', {
+        podMemberId: selectedMemberId,
+        weekStartDate: currentWeekStart,
+        ...notesData
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "weekly-notes"]
+      });
+      toast({
+        title: "Success",
+        description: "Weekly notes saved successfully",
+      });
+    },
+    onError: (error: any) => {
+      console.error('Error saving weekly notes:', error);
+      toast({
+        title: "Error",
+        description: isUnauthorizedError(error) ? "Session expired. Please log in again." : "Failed to save weekly notes",
+        variant: "destructive"
+      });
+    }
   });
 
   // Export data mutation
@@ -931,6 +992,11 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
     }
   }, [editingYearlyGoals, yearlyGoals?.goals, updateYearlyGoalsMutation]);
 
+  const handleSaveWeeklyNotes = useCallback(() => {
+    if (!selectedMemberId) return;
+    saveWeeklyNotesMutation.mutate(editingWeeklyNotes);
+  }, [editingWeeklyNotes, selectedMemberId, saveWeeklyNotesMutation]);
+
   const handleWeeklyTargetChange = useCallback((habitId: number, weeklyTarget: number) => {
     updateHabitMutation.mutate({ id: habitId, updates: { weeklyTarget } });
   }, [updateHabitMutation]);
@@ -1170,6 +1236,96 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                   isPending={updateYearlyGoalsMutation.isPending}
                   iconColor="text-purple-600"
                 />
+
+                {/* Weekly Notes Section - Full Width */}
+                <Card className="bg-white/80 backdrop-blur-sm">
+                  <CardContent className="p-4">
+                    <div className="flex items-center space-x-2 mb-3">
+                      <Users className="w-5 h-5 text-blue-600" />
+                      <h3 className="font-semibold text-slate-900">
+                        Weekly Notes - {podMembers.find(m => m.id === selectedMemberId)?.displayName}
+                      </h3>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">
+                          Last Week's Commitments
+                        </label>
+                        <Textarea
+                          value={editingWeeklyNotes.lastWeeksCommitments}
+                          onChange={(e) => setEditingWeeklyNotes(prev => ({ ...prev, lastWeeksCommitments: e.target.value }))}
+                          placeholder="What did you commit to last week?"
+                          className="min-h-16 text-sm"
+                          disabled={saveWeeklyNotesMutation.isPending}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                              handleSaveWeeklyNotes();
+                            }
+                          }}
+                          onBlur={handleSaveWeeklyNotes}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">
+                          Next Week's Commitments
+                        </label>
+                        <Textarea
+                          value={editingWeeklyNotes.nextWeeksCommitments}
+                          onChange={(e) => setEditingWeeklyNotes(prev => ({ ...prev, nextWeeksCommitments: e.target.value }))}
+                          placeholder="What will you commit to next week?"
+                          className="min-h-16 text-sm"
+                          disabled={saveWeeklyNotesMutation.isPending}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                              handleSaveWeeklyNotes();
+                            }
+                          }}
+                          onBlur={handleSaveWeeklyNotes}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">
+                          Habits I Struggled With This Week
+                        </label>
+                        <Textarea
+                          value={editingWeeklyNotes.struggledHabits}
+                          onChange={(e) => setEditingWeeklyNotes(prev => ({ ...prev, struggledHabits: e.target.value }))}
+                          placeholder="Which habits were challenging this week?"
+                          className="min-h-16 text-sm"
+                          disabled={saveWeeklyNotesMutation.isPending}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                              handleSaveWeeklyNotes();
+                            }
+                          }}
+                          onBlur={handleSaveWeeklyNotes}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">
+                          Habits That Worked This Week
+                        </label>
+                        <Textarea
+                          value={editingWeeklyNotes.workedHabits}
+                          onChange={(e) => setEditingWeeklyNotes(prev => ({ ...prev, workedHabits: e.target.value }))}
+                          placeholder="Which habits went well this week?"
+                          className="min-h-16 text-sm"
+                          disabled={saveWeeklyNotesMutation.isPending}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                              handleSaveWeeklyNotes();
+                            }
+                          }}
+                          onBlur={handleSaveWeeklyNotes}
+                        />
+                      </div>
+                    </div>
+                    {saveWeeklyNotesMutation.isPending && (
+                      <div className="text-xs text-slate-500 mt-2">Saving...</div>
+                    )}
+                    <div className="text-xs text-slate-400 mt-2">Press Ctrl+Enter to save or click elsewhere</div>
+                  </CardContent>
+                </Card>
 
                 {/* Quarterly Goals and Timer Row */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

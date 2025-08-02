@@ -9,6 +9,7 @@ import {
   yearlyGoals,
   podTimerSessions,
   weeklyAttendance,
+  weeklyNotes,
   type User,
   type UpsertUser,
   type Pod,
@@ -29,7 +30,9 @@ import {
   type PodTimerSession,
   type InsertPodTimerSession,
   type WeeklyAttendance,
-  type InsertWeeklyAttendance
+  type InsertWeeklyAttendance,
+  type WeeklyNotes,
+  type InsertWeeklyNotes
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, gte, lte, inArray } from "drizzle-orm";
@@ -81,6 +84,10 @@ export interface IStorage {
   getWeeklyAttendance(podMemberId: string, weekStartDate: string): Promise<WeeklyAttendance | undefined>;
   getWeeklyAttendanceForRange(podMemberIds: string[], startDate: string, endDate: string): Promise<WeeklyAttendance[]>;
   upsertWeeklyAttendance(attendance: InsertWeeklyAttendance): Promise<WeeklyAttendance>;
+  
+  // Weekly notes operations
+  getWeeklyNotes(podMemberId: string, weekStartDate: string): Promise<WeeklyNotes | undefined>;
+  upsertWeeklyNotes(notes: InsertWeeklyNotes): Promise<WeeklyNotes>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -452,6 +459,38 @@ export class DatabaseStorage implements IStorage {
         target: [weeklyAttendance.podMemberId, weeklyAttendance.weekStartDate],
         set: {
           attended: attendance.attended,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return result;
+  }
+
+  // Weekly notes operations
+  async getWeeklyNotes(podMemberId: string, weekStartDate: string): Promise<WeeklyNotes | undefined> {
+    const [notes] = await db
+      .select()
+      .from(weeklyNotes)
+      .where(
+        and(
+          eq(weeklyNotes.podMemberId, podMemberId),
+          eq(weeklyNotes.weekStartDate, weekStartDate)
+        )
+      );
+    return notes;
+  }
+
+  async upsertWeeklyNotes(notesData: InsertWeeklyNotes): Promise<WeeklyNotes> {
+    const [result] = await db
+      .insert(weeklyNotes)
+      .values(notesData)
+      .onConflictDoUpdate({
+        target: [weeklyNotes.podMemberId, weeklyNotes.weekStartDate],
+        set: {
+          lastWeeksCommitments: notesData.lastWeeksCommitments,
+          nextWeeksCommitments: notesData.nextWeeksCommitments,
+          struggledHabits: notesData.struggledHabits,
+          workedHabits: notesData.workedHabits,
           updatedAt: new Date(),
         },
       })

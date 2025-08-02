@@ -130,6 +130,22 @@ export const weeklyAttendance = pgTable("weekly_attendance", {
   podMemberWeekIdx: index("pod_member_week_idx").on(table.podMemberId, table.weekStartDate),
 }));
 
+// Weekly notes/reflections for pod members
+export const weeklyNotes = pgTable("weekly_notes", {
+  id: serial("id").primaryKey(),
+  podMemberId: varchar("pod_member_id").notNull().references(() => podMembers.id, { onDelete: 'cascade' }),
+  weekStartDate: date("week_start_date").notNull(), // Monday of the week
+  lastWeeksCommitments: text("last_weeks_commitments").default(""),
+  nextWeeksCommitments: text("next_weeks_commitments").default(""),
+  struggledHabits: text("struggled_habits").default(""),
+  workedHabits: text("worked_habits").default(""),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => ({
+  memberWeekNotesUnique: unique("member_week_notes_unique").on(table.podMemberId, table.weekStartDate),
+  weeklyNotesIdx: index("weekly_notes_idx").on(table.podMemberId, table.weekStartDate),
+}));
+
 export const insertPodSchema = createInsertSchema(pods).omit({
   id: true,
   createdAt: true,
@@ -182,6 +198,12 @@ export const insertWeeklyAttendanceSchema = createInsertSchema(weeklyAttendance)
   updatedAt: true,
 });
 
+export const insertWeeklyNotesSchema = createInsertSchema(weeklyNotes).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 export type InsertPod = z.infer<typeof insertPodSchema>;
 export type InsertPodMember = z.infer<typeof insertPodMemberSchema>;
 export type InsertHabit = z.infer<typeof insertHabitSchema>;
@@ -199,3 +221,5 @@ export type InsertPodTimerSession = z.infer<typeof insertPodTimerSessionSchema>;
 export type PodTimerSession = typeof podTimerSessions.$inferSelect;
 export type InsertWeeklyAttendance = z.infer<typeof insertWeeklyAttendanceSchema>;
 export type WeeklyAttendance = typeof weeklyAttendance.$inferSelect;
+export type InsertWeeklyNotes = z.infer<typeof insertWeeklyNotesSchema>;
+export type WeeklyNotes = typeof weeklyNotes.$inferSelect;

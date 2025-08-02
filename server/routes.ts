@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
-import { insertHabitSchema, updateHabitSchema, insertHabitCompletionSchema, insertDailyNotesSchema, insertPodSchema, insertPodMemberSchema, insertQuarterlyGoalsSchema, insertYearlyGoalsSchema, insertPodTimerSessionSchema, insertWeeklyAttendanceSchema } from "@shared/schema";
+import { insertHabitSchema, updateHabitSchema, insertHabitCompletionSchema, insertDailyNotesSchema, insertPodSchema, insertPodMemberSchema, insertQuarterlyGoalsSchema, insertYearlyGoalsSchema, insertPodTimerSessionSchema, insertWeeklyAttendanceSchema, insertWeeklyNotesSchema } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -223,15 +223,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Toggle habit completion
   app.post("/api/habit-completions", isAuthenticated, async (req: any, res) => {
     try {
-      console.log("DEBUG: Raw request body:", req.body);
       const completionData = insertHabitCompletionSchema.parse(req.body);
-      console.log("DEBUG: Parsed completion data:", completionData);
       const completion = await storage.upsertHabitCompletion(completionData);
-      console.log("DEBUG: Saved completion:", completion);
       res.json(completion);
     } catch (error) {
       if (error instanceof z.ZodError) {
-        console.log("DEBUG: Zod validation error:", error.errors);
         return res.status(400).json({ message: "Invalid request data", errors: error.errors });
       }
       console.error("Error toggling habit completion:", error);
@@ -282,6 +278,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       console.error("Error updating daily notes:", error);
       res.status(500).json({ message: "Failed to update daily notes" });
+    }
+  });
+
+  // Get weekly notes
+  app.get("/api/pods/:podId/members/:memberId/weekly-notes/:weekStartDate", isAuthenticated, async (req: any, res) => {
+    try {
+      const { podId, memberId, weekStartDate } = req.params;
+      const userId = req.user.claims.sub;
+      
+      // Verify user is member of this pod
+      const userMember = await storage.getCurrentPodMember(userId, podId);
+      if (!userMember) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const weeklyNotes = await storage.getWeeklyNotes(memberId, weekStartDate);
+      res.json(weeklyNotes || {
+        lastWeeksCommitments: "",
+        nextWeeksCommitments: "",
+        struggledHabits: "",
+        workedHabits: ""
+      });
+    } catch (error) {
+      console.error("Error fetching weekly notes:", error);
+      res.status(500).json({ message: "Failed to fetch weekly notes" });
+    }
+  });
+
+  // Update weekly notes
+  app.post("/api/weekly-notes", isAuthenticated, async (req: any, res) => {
+    try {
+      const weeklyNotesData = insertWeeklyNotesSchema.parse(req.body);
+      const weeklyNotes = await storage.upsertWeeklyNotes(weeklyNotesData);
+      res.json(weeklyNotes);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      console.error("Error updating weekly notes:", error);
+      res.status(500).json({ message: "Failed to update weekly notes" });
     }
   });
 
