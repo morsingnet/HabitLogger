@@ -11,7 +11,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { formatDate, getWeekDates, getWeekRange, formatWeekTitle, getDayName, getShortDayName, getDateNumber } from "@/lib/utils";
-import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit, Pod, PodMember, QuarterlyGoals, YearlyGoals, PodTimerSession, WeeklyAttendance } from "@shared/schema";
+import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit, Pod, PodMember, QuarterlyGoals, YearlyGoals, WeeklyWins, PodTimerSession, WeeklyAttendance } from "@shared/schema";
 
 function getQuarterFromDate(date: Date): string {
   const year = date.getFullYear();
@@ -270,6 +270,21 @@ export default function HabitTracker() {
     queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "yearly-goals", currentYear],
     queryFn: async () => {
       const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/yearly-goals/${currentYear}`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId,
+  });
+
+  // Fetch weekly wins for the selected member
+  const { data: weeklyWins } = useQuery<WeeklyWins>({
+    queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "weekly-wins", currentWeekStart],
+    queryFn: async () => {
+      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/weekly-wins/${currentWeekStart}`, {
         credentials: 'include'
       });
       if (!response.ok) {
@@ -659,6 +674,43 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
     },
   });
 
+  // Update weekly wins mutation
+  const updateWeeklyWinsMutation = useMutation({
+    mutationFn: async (wins: string) => {
+      const response = await apiRequest("POST", "/api/weekly-wins", {
+        podMemberId: selectedMemberId,
+        weekStartDate: currentWeekStart,
+        wins,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "weekly-wins", currentWeekStart] });
+      toast({
+        title: "Success",
+        description: "Weekly wins updated successfully",
+      });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to update weekly wins",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Timer mutations
   const startTimerMutation = useMutation({
     mutationFn: async () => {
@@ -1006,37 +1058,37 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
             {/* Goals and Timer Section */}
             <div className="bg-gradient-to-r from-indigo-50 to-blue-50 border-b border-slate-200">
               <div className="max-w-4xl mx-auto px-4 py-4 space-y-4">
-                {/* Yearly Goals - Full Width */}
-                <Card className="bg-white/80 backdrop-blur-sm">
-                  <CardContent className="p-4">
-                    <div className="flex items-center space-x-2 mb-3">
-                      <Target className="w-5 h-5 text-purple-600" />
-                      <h3 className="font-semibold text-slate-900">
-                        {currentYear} Yearly Goals - {podMembers.find(m => m.id === selectedMemberId)?.displayName}
-                      </h3>
-                    </div>
-                    <Textarea
-                      value={yearlyGoals?.goals || ''}
-                      onChange={(e) => updateYearlyGoalsMutation.mutate(e.target.value)}
-                      placeholder="Enter your yearly goals and vision..."
-                      className="min-h-20 text-sm"
-                      disabled={updateYearlyGoalsMutation.isPending}
-                    />
-                    {updateYearlyGoalsMutation.isPending && (
-                      <div className="text-xs text-slate-500 mt-1">Saving...</div>
-                    )}
-                  </CardContent>
-                </Card>
+                {/* Goals and Weekly Wins - Three Column Layout */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                  {/* Yearly Goals */}
+                  <Card className="bg-white/80 backdrop-blur-sm">
+                    <CardContent className="p-4">
+                      <div className="flex items-center space-x-2 mb-3">
+                        <Target className="w-5 h-5 text-purple-600" />
+                        <h3 className="font-semibold text-slate-900 text-sm">
+                          {currentYear} Yearly Goals
+                        </h3>
+                      </div>
+                      <Textarea
+                        value={yearlyGoals?.goals || ''}
+                        onChange={(e) => updateYearlyGoalsMutation.mutate(e.target.value)}
+                        placeholder="Enter your yearly goals and vision..."
+                        className="min-h-20 text-sm"
+                        disabled={updateYearlyGoalsMutation.isPending}
+                      />
+                      {updateYearlyGoalsMutation.isPending && (
+                        <div className="text-xs text-slate-500 mt-1">Saving...</div>
+                      )}
+                    </CardContent>
+                  </Card>
 
-                {/* Quarterly Goals and Timer Row */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   {/* Quarterly Goals */}
                   <Card className="bg-white/80 backdrop-blur-sm">
                     <CardContent className="p-4">
                       <div className="flex items-center space-x-2 mb-3">
                         <Target className="w-5 h-5 text-indigo-600" />
-                        <h3 className="font-semibold text-slate-900">
-                          {currentQuarter} Goals - {podMembers.find(m => m.id === selectedMemberId)?.displayName}
+                        <h3 className="font-semibold text-slate-900 text-sm">
+                          {currentQuarter} Goals
                         </h3>
                       </div>
                       <Textarea
@@ -1049,54 +1101,81 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                       {updateGoalsMutation.isPending && (
                         <div className="text-xs text-slate-500 mt-1">Saving...</div>
                       )}
+                    </CardContent>
+                  </Card>
+
+                  {/* Weekly Wins */}
+                  <Card className="bg-white/80 backdrop-blur-sm">
+                    <CardContent className="p-4">
+                      <div className="flex items-center space-x-2 mb-3">
+                        <TrendingUp className="w-5 h-5 text-green-600" />
+                        <h3 className="font-semibold text-slate-900 text-sm">
+                          This Week's Wins
+                        </h3>
+                      </div>
+                      <Textarea
+                        value={weeklyWins?.wins || ''}
+                        onChange={(e) => updateWeeklyWinsMutation.mutate(e.target.value)}
+                        placeholder="Share your wins for this week..."
+                        className="min-h-20 text-sm"
+                        disabled={updateWeeklyWinsMutation.isPending}
+                      />
+                      {updateWeeklyWinsMutation.isPending && (
+                        <div className="text-xs text-slate-500 mt-1">Saving...</div>
+                      )}
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* Progress Chart - Full Width */}
+                <Card className="bg-white/80 backdrop-blur-sm">
+                  <CardContent className="p-4">
+                    {/* Weekly Progress Chart - Selected Pod Members */}
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center space-x-2">
+                        <TrendingUp className="w-4 h-4 text-green-600" />
+                        <h4 className="text-sm font-medium text-slate-700">Weekly Score for {currentQuarter}</h4>
+                      </div>
                       
-                      {/* Weekly Progress Chart - Selected Pod Members */}
-                      <div className="mt-4 border-t pt-4">
-                        <div className="flex items-center justify-between mb-3">
-                          <div className="flex items-center space-x-2">
-                            <TrendingUp className="w-4 h-4 text-green-600" />
-                            <h4 className="text-sm font-medium text-slate-700">Weekly Score for {currentQuarter}</h4>
-                          </div>
-                          
-                          {/* Member Selection for Chart */}
-                          <div className="flex items-center space-x-2">
-                            <span className="text-xs text-slate-600">Show:</span>
-                            <div className="flex items-center space-x-1">
-                              {podMembers.map((member) => {
-                                const isSelected = selectedProgressMembers.includes(member.id);
-                                const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
-                                const colorIndex = podMembers.findIndex(m => m.id === member.id);
-                                return (
-                                  <button
-                                    key={member.id}
-                                    onClick={() => {
-                                      if (isSelected) {
-                                        setSelectedProgressMembers(prev => prev.filter(id => id !== member.id));
-                                      } else {
-                                        setSelectedProgressMembers(prev => [...prev, member.id]);
-                                      }
-                                    }}
-                                    className={`px-2 py-1 text-xs rounded border transition-all ${
-                                      isSelected 
-                                        ? 'text-white border-transparent shadow-sm' 
-                                        : 'text-slate-600 border-slate-300 hover:border-slate-400'
-                                    }`}
-                                    style={isSelected ? { backgroundColor: memberColors[colorIndex] } : {}}
-                                  >
-                                    {member.displayName}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
+                      {/* Member Selection for Chart */}
+                      <div className="flex items-center space-x-2">
+                        <span className="text-xs text-slate-600">Show:</span>
+                        <div className="flex items-center space-x-1">
+                          {podMembers.map((member) => {
+                            const isSelected = selectedProgressMembers.includes(member.id);
+                            const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+                            const colorIndex = podMembers.findIndex(m => m.id === member.id);
+                            return (
+                              <button
+                                key={member.id}
+                                onClick={() => {
+                                  if (isSelected) {
+                                    setSelectedProgressMembers(prev => prev.filter(id => id !== member.id));
+                                  } else {
+                                    setSelectedProgressMembers(prev => [...prev, member.id]);
+                                  }
+                                }}
+                                className={`px-2 py-1 text-xs rounded border transition-all ${
+                                  isSelected 
+                                    ? 'text-white border-transparent shadow-sm' 
+                                    : 'text-slate-600 border-slate-300 hover:border-slate-400'
+                                }`}
+                                style={isSelected ? { backgroundColor: memberColors[colorIndex] } : {}}
+                              >
+                                {member.displayName}
+                              </button>
+                            );
+                          })}
                         </div>
-                        
-                        <div className="h-40">
-                          <ResponsiveContainer width="100%" height="100%">
-                            <LineChart
-                              data={quarterWeeks.map((weekStart, index) => {
-                                const weekEnd = new Date(weekStart);
-                                weekEnd.setDate(weekEnd.getDate() + 6);
+                      </div>
+                    </div>
+                    
+                    <div className="h-40">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart
+                          data={quarterWeeks.map((weekStart, index) => {
+                            const weekEnd = new Date(weekStart);
+                            weekEnd.setDate(weekEnd.getDate() + 6);
                                 
                                 const weekData: any = {
                                   week: `W${index + 1}`,

@@ -103,6 +103,17 @@ export const yearlyGoals = pgTable("yearly_goals", {
   memberYearUnique: unique("member_year_unique").on(table.podMemberId, table.year),
 }));
 
+export const weeklyWins = pgTable("weekly_wins", {
+  id: serial("id").primaryKey(),
+  podMemberId: varchar("pod_member_id").notNull().references(() => podMembers.id, { onDelete: 'cascade' }),
+  weekStartDate: date("week_start_date").notNull(), // Monday of the week
+  wins: text("wins").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => ({
+  memberWeekWinUnique: unique("member_week_win_unique").on(table.podMemberId, table.weekStartDate),
+}));
+
 export const podTimerSessions = pgTable("pod_timer_sessions", {
   id: serial("id").primaryKey(),
   podId: varchar("pod_id").notNull().references(() => pods.id, { onDelete: 'cascade' }),
@@ -181,6 +192,12 @@ export const insertWeeklyAttendanceSchema = createInsertSchema(weeklyAttendance)
   updatedAt: true,
 });
 
+export const insertWeeklyWinsSchema = createInsertSchema(weeklyWins).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 export type InsertPod = z.infer<typeof insertPodSchema>;
 export type InsertPodMember = z.infer<typeof insertPodMemberSchema>;
 export type InsertHabit = z.infer<typeof insertHabitSchema>;
@@ -198,3 +215,5 @@ export type InsertPodTimerSession = z.infer<typeof insertPodTimerSessionSchema>;
 export type PodTimerSession = typeof podTimerSessions.$inferSelect;
 export type InsertWeeklyAttendance = z.infer<typeof insertWeeklyAttendanceSchema>;
 export type WeeklyAttendance = typeof weeklyAttendance.$inferSelect;
+export type InsertWeeklyWins = z.infer<typeof insertWeeklyWinsSchema>;
+export type WeeklyWins = typeof weeklyWins.$inferSelect;

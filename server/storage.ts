@@ -7,6 +7,7 @@ import {
   dailyNotes,
   quarterlyGoals,
   yearlyGoals,
+  weeklyWins,
   podTimerSessions,
   weeklyAttendance,
   type User,
@@ -26,6 +27,8 @@ import {
   type InsertQuarterlyGoals,
   type YearlyGoals,
   type InsertYearlyGoals,
+  type WeeklyWins,
+  type InsertWeeklyWins,
   type PodTimerSession,
   type InsertPodTimerSession,
   type WeeklyAttendance,
@@ -71,6 +74,10 @@ export interface IStorage {
   // Yearly goals operations
   getYearlyGoals(podMemberId: string, year: string): Promise<YearlyGoals | undefined>;
   upsertYearlyGoals(goals: InsertYearlyGoals): Promise<YearlyGoals>;
+  
+  // Weekly wins operations
+  getWeeklyWins(podMemberId: string, weekStartDate: string): Promise<WeeklyWins | undefined>;
+  upsertWeeklyWins(wins: InsertWeeklyWins): Promise<WeeklyWins>;
   
   // Pod timer operations
   getPodTimerSession(podId: string): Promise<PodTimerSession | undefined>;
@@ -359,6 +366,32 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     return goal;
+  }
+
+  async getWeeklyWins(podMemberId: string, weekStartDate: string): Promise<WeeklyWins | undefined> {
+    const [wins] = await db
+      .select()
+      .from(weeklyWins)
+      .where(and(
+        eq(weeklyWins.podMemberId, podMemberId),
+        eq(weeklyWins.weekStartDate, weekStartDate)
+      ));
+    return wins;
+  }
+
+  async upsertWeeklyWins(winsData: InsertWeeklyWins): Promise<WeeklyWins> {
+    const [wins] = await db
+      .insert(weeklyWins)
+      .values(winsData)
+      .onConflictDoUpdate({
+        target: [weeklyWins.podMemberId, weeklyWins.weekStartDate],
+        set: {
+          wins: winsData.wins,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return wins;
   }
 
   // Pod timer operations
