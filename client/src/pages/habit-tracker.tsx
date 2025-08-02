@@ -62,7 +62,7 @@ function GoalsCard({
           className="min-h-20 text-sm"
           disabled={isPending}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+            if (e.key === 'Enter') {
               onSave();
             }
           }}
@@ -71,7 +71,7 @@ function GoalsCard({
         {isPending && (
           <div className="text-xs text-slate-500 mt-1">Saving...</div>
         )}
-        <div className="text-xs text-slate-400 mt-1">Press Ctrl+Enter to save or click elsewhere</div>
+        <div className="text-xs text-slate-400 mt-1">Press Enter to save or click elsewhere</div>
       </CardContent>
     </Card>
   );
@@ -488,10 +488,10 @@ export default function HabitTracker() {
   useEffect(() => {
     // Always reset the editing state when weeklyNotes changes (even if empty) or when member changes
     setEditingWeeklyNotes({
-      lastWeeksCommitments: weeklyNotes?.lastWeeksCommitments || "",
-      nextWeeksCommitments: weeklyNotes?.nextWeeksCommitments || "",
-      struggledHabits: weeklyNotes?.struggledHabits || "",
-      workedHabits: weeklyNotes?.workedHabits || ""
+      lastWeeksCommitments: (weeklyNotes as any)?.lastWeeksCommitments || "",
+      nextWeeksCommitments: (weeklyNotes as any)?.nextWeeksCommitments || "",
+      struggledHabits: (weeklyNotes as any)?.struggledHabits || "",
+      workedHabits: (weeklyNotes as any)?.workedHabits || ""
     });
   }, [weeklyNotes, selectedMemberId]);
 
@@ -646,10 +646,11 @@ export default function HabitTracker() {
 
   // Save daily notes mutation
   const saveNotesMutation = useMutation({
-    mutationFn: async ({ date, notes }: { date: string; notes: string }) => {
+    mutationFn: async ({ date, notes, podMemberId }: { date: string; notes: string; podMemberId: string }) => {
       const response = await apiRequest("POST", "/api/daily-notes", {
         date,
         notes,
+        podMemberId: selectedMemberId,
       });
       return response.json();
     },
@@ -1277,7 +1278,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                         className="min-h-20 text-sm"
                         disabled={updateGoalsMutation.isPending}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                          if (e.key === 'Enter') {
                             handleQuarterlyGoalsSave();
                           }
                         }}
@@ -1286,7 +1287,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                       {updateGoalsMutation.isPending && (
                         <div className="text-xs text-slate-500 mt-1">Saving...</div>
                       )}
-                      <div className="text-xs text-slate-400 mt-1">Press Ctrl+Enter to save or click elsewhere</div>
+                      <div className="text-xs text-slate-400 mt-1">Press Enter to save or click elsewhere</div>
                       
                       {/* Weekly Progress Chart - Selected Pod Members */}
                       <div className="mt-4 border-t pt-4">
@@ -2043,13 +2044,13 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                         value={noteText}
                         onChange={(e) => handleNotesChange(dateStr, e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                          if (e.key === 'Enter') {
                             handleSaveDailyNote(dateStr);
                           }
                         }}
                         className="w-full h-24 text-sm text-slate-700 placeholder-slate-400 border border-slate-200 rounded-lg resize-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
                       />
-                      <div className="text-xs text-slate-400 mt-1">Press Ctrl+Enter to save</div>
+                      <div className="text-xs text-slate-400 mt-1">Press Enter to save</div>
                     </CardContent>
                   </Card>
                 );
@@ -2077,7 +2078,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                   className="min-h-20 text-sm"
                   disabled={saveWeeklyNotesMutation.isPending}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                    if (e.key === 'Enter') {
                       handleSaveWeeklyNotes();
                     }
                   }}
@@ -2097,7 +2098,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                   className="min-h-20 text-sm"
                   disabled={saveWeeklyNotesMutation.isPending}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                    if (e.key === 'Enter') {
                       handleSaveWeeklyNotes();
                     }
                   }}
@@ -2117,7 +2118,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                   className="min-h-20 text-sm"
                   disabled={saveWeeklyNotesMutation.isPending}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                    if (e.key === 'Enter') {
                       handleSaveWeeklyNotes();
                     }
                   }}
@@ -2137,7 +2138,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                   className="min-h-20 text-sm"
                   disabled={saveWeeklyNotesMutation.isPending}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                    if (e.key === 'Enter') {
                       handleSaveWeeklyNotes();
                     }
                   }}
@@ -2149,7 +2150,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
           {saveWeeklyNotesMutation.isPending && (
             <div className="text-xs text-slate-500 mt-2">Saving...</div>
           )}
-          <div className="text-xs text-slate-400 mt-2">Press Ctrl+Enter to save</div>
+          <div className="text-xs text-slate-400 mt-2">Press Enter to save</div>
         </div>
 
         {/* Habit Details */}
