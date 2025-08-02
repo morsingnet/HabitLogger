@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -158,6 +158,8 @@ export default function HabitTracker() {
   const [showSidebar, setShowSidebar] = useState(false);
   const [isTimerSticky, setIsTimerSticky] = useState(false);
   const [timerDuration, setTimerDuration] = useState(60); // Timer duration in minutes
+  const [editingHabitNames, setEditingHabitNames] = useState<Record<number, string>>({});
+  const habitNameTimersRef = useRef<Record<number, NodeJS.Timeout>>({});
   const { toast } = useToast();
   const { user, isAuthenticated, isLoading } = useAuth();
 
@@ -883,7 +885,23 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
   };
 
   const handleHabitNameChange = useCallback((habitId: number, name: string) => {
-    updateHabitMutation.mutate({ id: habitId, updates: { name } });
+    // Update local state immediately for responsive UI
+    setEditingHabitNames(prev => ({ ...prev, [habitId]: name }));
+    
+    // Clear existing timer for this habit
+    if (habitNameTimersRef.current[habitId]) {
+      clearTimeout(habitNameTimersRef.current[habitId]);
+    }
+    
+    // Set new timer to save after user stops typing
+    habitNameTimersRef.current[habitId] = setTimeout(() => {
+      updateHabitMutation.mutate({ id: habitId, updates: { name } });
+      // Clear from editing state after save
+      setEditingHabitNames(prev => {
+        const { [habitId]: _, ...rest } = prev;
+        return rest;
+      });
+    }, 800); // 800ms delay
   }, [updateHabitMutation]);
 
   const handleWeeklyTargetChange = useCallback((habitId: number, weeklyTarget: number) => {
@@ -1753,7 +1771,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                       {/* Habit Name Cell */}
                       <div className="flex items-center space-x-2 p-2 bg-slate-50 rounded">
                         <Input
-                          value={habit.name}
+                          value={editingHabitNames[habit.id] ?? habit.name}
                           onChange={(e) => handleHabitNameChange(habit.id, e.target.value)}
                           className="border-none shadow-none p-1 font-medium text-slate-800 bg-transparent focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-0 min-w-0"
                           onKeyPress={(e) => {
