@@ -400,7 +400,10 @@ export default function HabitTracker() {
       return response.json();
     },
     enabled: isAuthenticated && !!selectedPodId,
-    refetchInterval: 1000, // Always poll every second to show live countdown
+    refetchInterval: (data) => {
+      // Only poll when timer is running, otherwise check every 5 seconds
+      return data?.status === 'running' ? 1000 : 5000;
+    },
   });
 
   // Fetch weekly attendance for pod members (current week only)
@@ -467,22 +470,24 @@ export default function HabitTracker() {
     }
   }, [selectedPodId]);
 
+  // Auto-select member when pod members load
   useEffect(() => {
     if (podMembers.length > 0 && !selectedMemberId && user) {
-      // Find current user in pod members or select first member
       const currentUserMember = podMembers.find(member => member.userId === user.id);
       const selectedId = currentUserMember?.id || podMembers[0].id;
       setSelectedMemberId(selectedId);
-      
-      // Default charts to show only current user
-      if (selectedProgressMembers.length === 0) {
-        setSelectedProgressMembers([selectedId]);
-      }
-      if (selectedAttendanceMembers.length === 0) {
-        setSelectedAttendanceMembers([selectedId]);
-      }
     }
-  }, [podMembers, selectedMemberId, user, selectedProgressMembers.length, selectedAttendanceMembers.length]);
+  }, [podMembers, selectedMemberId, user]);
+
+  // Initialize default chart selections when member is selected
+  useEffect(() => {
+    if (selectedMemberId && selectedProgressMembers.length === 0) {
+      setSelectedProgressMembers([selectedMemberId]);
+    }
+    if (selectedMemberId && selectedAttendanceMembers.length === 0) {
+      setSelectedAttendanceMembers([selectedMemberId]);
+    }
+  }, [selectedMemberId]);
 
   // Set editing state when weekly notes load or selectedMemberId changes
   useEffect(() => {
@@ -1879,7 +1884,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
           </CardContent>
         </Card>
 
-        {/* Habit Tracker Grid */}
+        {/* Habit Tracker Grid - Mobile Optimized */}
         <Card className="overflow-hidden mb-4">
           <CardContent className="p-4">
             <div className="flex items-center justify-between mb-3">
@@ -1890,11 +1895,21 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                 className="flex items-center space-x-2"
               >
                 <Plus className="w-4 h-4" />
-                <span>Add Habit</span>
+                <span className="hidden sm:inline">Add Habit</span>
+                <span className="sm:hidden">Add</span>
               </Button>
             </div>
             
-            <div className="overflow-x-auto">
+            {/* Mobile Week Header */}
+            <div className="md:hidden mb-4 text-center bg-slate-50 p-3 rounded-lg">
+              <h4 className="text-lg font-semibold text-slate-800 mb-1">
+                {formatWeekTitle(currentDate)}
+              </h4>
+              <p className="text-sm text-slate-600">Tap to cycle: Empty → ✓ → ✗ → Empty</p>
+            </div>
+            
+            {/* Desktop Grid */}
+            <div className="hidden md:block overflow-x-auto">
               <div className="grid gap-2 min-w-[900px]" style={{ gridTemplateColumns: "2fr 80px repeat(7, 1fr) 120px" }}>
                 {/* Header Row */}
                 <div className="font-medium text-slate-700 text-sm p-2">Habit</div>
@@ -1911,7 +1926,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                 ))}
                 <div className="font-medium text-slate-700 text-sm text-center p-2">Progress</div>
 
-                {/* Habit Rows */}
+                {/* Desktop Habit Rows */}
                 {habits.map((habit) => {
                   const habitStat = stats.habitStats?.find(s => s.id === habit.id);
                   return (
@@ -2003,6 +2018,154 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                   );
                 })}
               </div>
+            </div>
+            
+            {/* Mobile Habit Layout */}
+            <div className="md:hidden space-y-4">
+              {habits.map((habit) => {
+                const habitStat = stats.habitStats?.find(s => s.id === habit.id);
+                return (
+                  <Card key={habit.id} className="bg-slate-50/80 border border-slate-200">
+                    <CardContent className="p-4">
+                      {/* Habit Name and Controls */}
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="flex-1 mr-3">
+                          <Input
+                            value={editingHabitNames[habit.id] ?? habit.name}
+                            onChange={(e) => handleHabitNameChange(habit.id, e.target.value)}
+                            className="border-none shadow-none p-1 font-semibold text-slate-800 bg-transparent focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-0 text-base"
+                            onKeyPress={(e) => {
+                              if (e.key === 'Enter') {
+                                handleHabitNameSave(habit.id);
+                                e.currentTarget.blur();
+                              }
+                            }}
+                            onBlur={() => {
+                              handleHabitNameSave(habit.id);
+                            }}
+                          />
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <div className="text-sm text-slate-600">
+                            {habitStat?.completed || 0}/{habitStat?.target || 7}
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleDeleteHabit(habit.id)}
+                            className="h-8 w-8 p-0 text-slate-400 hover:text-red-500"
+                          >
+                            <X className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </div>
+                      
+                      {/* Weekly Target */}
+                      <div className="flex items-center justify-between mb-4">
+                        <span className="text-sm text-slate-600">Weekly Target:</span>
+                        <div className="flex items-center space-x-2">
+                          <Input
+                            type="number"
+                            min="1"
+                            max="7"
+                            value={habit.weeklyTarget}
+                            onChange={(e) => {
+                              const target = parseInt(e.target.value) || 1;
+                              updateHabitMutation.mutate({ 
+                                id: habit.id, 
+                                updates: { weeklyTarget: Math.max(1, Math.min(7, target)) }
+                              });
+                            }}
+                            className="w-16 text-center text-sm border border-slate-300 rounded focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                          />
+                          <span className="text-sm text-slate-500">days</span>
+                        </div>
+                      </div>
+                      
+                      {/* Days Grid */}
+                      <div className="grid grid-cols-7 gap-2">
+                        {weekDates.map((date) => {
+                          const dateStr = formatDate(date);
+                          const completion = completions.find(
+                            (c) => c.habitId === habit.id && c.date === dateStr
+                          );
+                          const isCompleted = completion?.completed || false;
+                          const isMissed = completion?.missed || false;
+                          
+                          let bgColor = "bg-slate-100 border-slate-300";
+                          let textColor = "text-slate-500";
+                          let icon = null;
+                          
+                          if (isCompleted) {
+                            bgColor = "bg-green-100 border-green-400";
+                            textColor = "text-green-700";
+                            icon = <Check className="w-5 h-5" />;
+                          } else if (isMissed) {
+                            bgColor = "bg-red-100 border-red-400";
+                            textColor = "text-red-700";
+                            icon = <X className="w-5 h-5" />;
+                          }
+                          
+                          return (
+                            <div key={dateStr} className="text-center">
+                              <div className="text-xs font-medium text-slate-600 mb-1">
+                                {getShortDayName(date)}
+                              </div>
+                              <button
+                                onClick={() => {
+                                  const currentState = isCompleted ? 'completed' : isMissed ? 'missed' : 'unmarked';
+                                  let newState: { completed: boolean; missed: boolean };
+                                  
+                                  switch (currentState) {
+                                    case 'unmarked':
+                                      newState = { completed: true, missed: false };
+                                      break;
+                                    case 'completed':
+                                      newState = { completed: false, missed: true };
+                                      break;
+                                    case 'missed':
+                                      newState = { completed: false, missed: false };
+                                      break;
+                                  }
+                                  
+                                  toggleCompletion.mutate({
+                                    habitId: habit.id,
+                                    date: dateStr,
+                                    completed: newState.completed,
+                                    missed: newState.missed
+                                  });
+                                }}
+                                className={`w-12 h-12 border-2 rounded-lg transition-all duration-200 flex items-center justify-center touch-manipulation active:scale-95 shadow-sm hover:shadow-md ${bgColor} ${textColor}`}
+                              >
+                                {icon}
+                              </button>
+                              <div className="text-xs text-slate-500 mt-1">
+                                {getDateNumber(date)}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      
+                      {/* Progress Bar */}
+                      <div className="mt-4 pt-3 border-t border-slate-200">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-sm text-slate-600">Progress</span>
+                          <span className="text-sm font-medium text-slate-700">
+                            {habitStat?.percentage || 0}%
+                          </span>
+                        </div>
+                        <div className="w-full bg-slate-200 rounded-full h-2">
+                          <div 
+                            className="bg-gradient-to-r from-indigo-500 to-purple-600 h-2 rounded-full transition-all duration-300"
+                            style={{ width: `${habitStat?.percentage || 0}%` }}
+                          />
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
             </div>
           </CardContent>
         </Card>
