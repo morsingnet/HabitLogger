@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
-import { insertHabitSchema, updateHabitSchema, insertHabitCompletionSchema, insertDailyNotesSchema, insertPodSchema, insertPodMemberSchema, insertQuarterlyGoalsSchema, insertPodTimerSessionSchema, insertWeeklyAttendanceSchema } from "@shared/schema";
+import { insertHabitSchema, updateHabitSchema, insertHabitCompletionSchema, insertDailyNotesSchema, insertPodSchema, insertPodMemberSchema, insertQuarterlyGoalsSchema, insertYearlyGoalsSchema, insertPodTimerSessionSchema, insertWeeklyAttendanceSchema } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -389,6 +389,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       console.error("Error updating quarterly goals:", error);
       res.status(500).json({ message: "Failed to update quarterly goals" });
+    }
+  });
+
+  // Yearly goals routes
+  app.get("/api/pods/:podId/members/:memberId/yearly-goals/:year", isAuthenticated, async (req: any, res) => {
+    try {
+      const { podId, memberId, year } = req.params;
+      const userId = req.user.claims.sub;
+      
+      // Verify user is member of this pod
+      const userMember = await storage.getCurrentPodMember(userId, podId);
+      if (!userMember) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const goals = await storage.getYearlyGoals(memberId, year);
+      res.json(goals || { goals: "" });
+    } catch (error) {
+      console.error("Error fetching yearly goals:", error);
+      res.status(500).json({ message: "Failed to fetch yearly goals" });
+    }
+  });
+
+  app.post("/api/yearly-goals", isAuthenticated, async (req: any, res) => {
+    try {
+      const goalsData = insertYearlyGoalsSchema.parse(req.body);
+      const goals = await storage.upsertYearlyGoals(goalsData);
+      res.json(goals);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      console.error("Error updating yearly goals:", error);
+      res.status(500).json({ message: "Failed to update yearly goals" });
     }
   });
 

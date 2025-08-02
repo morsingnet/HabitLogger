@@ -92,6 +92,17 @@ export const quarterlyGoals = pgTable("quarterly_goals", {
   memberQuarterUnique: unique("member_quarter_unique").on(table.podMemberId, table.quarter),
 }));
 
+export const yearlyGoals = pgTable("yearly_goals", {
+  id: serial("id").primaryKey(),
+  podMemberId: varchar("pod_member_id").notNull().references(() => podMembers.id, { onDelete: 'cascade' }),
+  year: varchar("year", { length: 4 }).notNull(), // Format: "2025"
+  goals: text("goals").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => ({
+  memberYearUnique: unique("member_year_unique").on(table.podMemberId, table.year),
+}));
+
 export const podTimerSessions = pgTable("pod_timer_sessions", {
   id: serial("id").primaryKey(),
   podId: varchar("pod_id").notNull().references(() => pods.id, { onDelete: 'cascade' }),
@@ -152,6 +163,12 @@ export const insertQuarterlyGoalsSchema = createInsertSchema(quarterlyGoals).omi
   updatedAt: true,
 });
 
+export const insertYearlyGoalsSchema = createInsertSchema(yearlyGoals).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 export const insertPodTimerSessionSchema = createInsertSchema(podTimerSessions).omit({
   id: true,
   createdAt: true,
@@ -175,6 +192,8 @@ export type InsertDailyNotes = z.infer<typeof insertDailyNotesSchema>;
 export type DailyNotes = typeof dailyNotes.$inferSelect;
 export type InsertQuarterlyGoals = z.infer<typeof insertQuarterlyGoalsSchema>;
 export type QuarterlyGoals = typeof quarterlyGoals.$inferSelect;
+export type InsertYearlyGoals = z.infer<typeof insertYearlyGoalsSchema>;
+export type YearlyGoals = typeof yearlyGoals.$inferSelect;
 export type InsertPodTimerSession = z.infer<typeof insertPodTimerSessionSchema>;
 export type PodTimerSession = typeof podTimerSessions.$inferSelect;
 export type InsertWeeklyAttendance = z.infer<typeof insertWeeklyAttendanceSchema>;

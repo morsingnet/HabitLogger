@@ -11,7 +11,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { formatDate, getWeekDates, getWeekRange, formatWeekTitle, getDayName, getShortDayName, getDateNumber } from "@/lib/utils";
-import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit, Pod, PodMember, QuarterlyGoals, PodTimerSession, WeeklyAttendance } from "@shared/schema";
+import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit, Pod, PodMember, QuarterlyGoals, YearlyGoals, PodTimerSession, WeeklyAttendance } from "@shared/schema";
 
 function getQuarterFromDate(date: Date): string {
   const year = date.getFullYear();
@@ -24,6 +24,10 @@ function getQuarterFromWeek(weekDates: Date[]): string {
   // Take the first date of the week to determine the quarter
   // This handles cases where a week spans two quarters
   return getQuarterFromDate(weekDates[0]);
+}
+
+function getYearFromDate(date: Date): string {
+  return date.getFullYear().toString();
 }
 
 function formatTime(seconds: number): string {
@@ -122,6 +126,7 @@ export default function HabitTracker() {
   const weekDates = useMemo(() => getWeekDates(currentDate), [currentDate]);
   const weekRange = useMemo(() => getWeekRange(currentDate), [currentDate]);
   const currentQuarter = useMemo(() => getQuarterFromWeek(weekDates), [weekDates]);
+  const currentYear = useMemo(() => getYearFromDate(currentDate), [currentDate]);
   
   const currentWeekStart = useMemo(() => {
     const d = new Date(currentDate);
@@ -250,6 +255,21 @@ export default function HabitTracker() {
     queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "goals", currentQuarter],
     queryFn: async () => {
       const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/goals/${currentQuarter}`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId,
+  });
+
+  // Fetch yearly goals for the selected member
+  const { data: yearlyGoals } = useQuery<YearlyGoals>({
+    queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "yearly-goals", currentYear],
+    queryFn: async () => {
+      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/yearly-goals/${currentYear}`, {
         credentials: 'include'
       });
       if (!response.ok) {
@@ -602,6 +622,43 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
     },
   });
 
+  // Update yearly goals mutation
+  const updateYearlyGoalsMutation = useMutation({
+    mutationFn: async (goals: string) => {
+      const response = await apiRequest("POST", "/api/yearly-goals", {
+        podMemberId: selectedMemberId,
+        year: currentYear,
+        goals,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "yearly-goals", currentYear] });
+      toast({
+        title: "Success",
+        description: "Yearly goals updated successfully",
+      });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to update yearly goals",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Timer mutations
   const startTimerMutation = useMutation({
     mutationFn: async () => {
@@ -946,9 +1003,32 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
         <div className="flex min-h-screen bg-slate-50">
           {/* Main Content Area */}
           <div className="flex-1"> {/* Remove right padding since sidebar is now overlay */}
-            {/* Quarterly Goals and Timer Section */}
+            {/* Goals and Timer Section */}
             <div className="bg-gradient-to-r from-indigo-50 to-blue-50 border-b border-slate-200">
-              <div className="max-w-4xl mx-auto px-4 py-4">
+              <div className="max-w-4xl mx-auto px-4 py-4 space-y-4">
+                {/* Yearly Goals - Full Width */}
+                <Card className="bg-white/80 backdrop-blur-sm">
+                  <CardContent className="p-4">
+                    <div className="flex items-center space-x-2 mb-3">
+                      <Target className="w-5 h-5 text-purple-600" />
+                      <h3 className="font-semibold text-slate-900">
+                        {currentYear} Yearly Goals - {podMembers.find(m => m.id === selectedMemberId)?.displayName}
+                      </h3>
+                    </div>
+                    <Textarea
+                      value={yearlyGoals?.goals || ''}
+                      onChange={(e) => updateYearlyGoalsMutation.mutate(e.target.value)}
+                      placeholder="Enter your yearly goals and vision..."
+                      className="min-h-20 text-sm"
+                      disabled={updateYearlyGoalsMutation.isPending}
+                    />
+                    {updateYearlyGoalsMutation.isPending && (
+                      <div className="text-xs text-slate-500 mt-1">Saving...</div>
+                    )}
+                  </CardContent>
+                </Card>
+
+                {/* Quarterly Goals and Timer Row */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   {/* Quarterly Goals */}
                   <Card className="bg-white/80 backdrop-blur-sm">

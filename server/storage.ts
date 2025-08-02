@@ -6,6 +6,7 @@ import {
   habitCompletions,
   dailyNotes,
   quarterlyGoals,
+  yearlyGoals,
   podTimerSessions,
   weeklyAttendance,
   type User,
@@ -23,6 +24,8 @@ import {
   type InsertDailyNotes,
   type QuarterlyGoals,
   type InsertQuarterlyGoals,
+  type YearlyGoals,
+  type InsertYearlyGoals,
   type PodTimerSession,
   type InsertPodTimerSession,
   type WeeklyAttendance,
@@ -64,6 +67,10 @@ export interface IStorage {
   // Quarterly goals operations
   getQuarterlyGoals(podMemberId: string, quarter: string): Promise<QuarterlyGoals | undefined>;
   upsertQuarterlyGoals(goals: InsertQuarterlyGoals): Promise<QuarterlyGoals>;
+  
+  // Yearly goals operations
+  getYearlyGoals(podMemberId: string, year: string): Promise<YearlyGoals | undefined>;
+  upsertYearlyGoals(goals: InsertYearlyGoals): Promise<YearlyGoals>;
   
   // Pod timer operations
   getPodTimerSession(podId: string): Promise<PodTimerSession | undefined>;
@@ -318,6 +325,33 @@ export class DatabaseStorage implements IStorage {
       .values(goalsData)
       .onConflictDoUpdate({
         target: [quarterlyGoals.podMemberId, quarterlyGoals.quarter],
+        set: {
+          goals: goalsData.goals,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return goal;
+  }
+
+  // Yearly goals operations
+  async getYearlyGoals(podMemberId: string, year: string): Promise<YearlyGoals | undefined> {
+    const [goal] = await db
+      .select()
+      .from(yearlyGoals)
+      .where(and(
+        eq(yearlyGoals.podMemberId, podMemberId),
+        eq(yearlyGoals.year, year)
+      ));
+    return goal;
+  }
+
+  async upsertYearlyGoals(goalsData: InsertYearlyGoals): Promise<YearlyGoals> {
+    const [goal] = await db
+      .insert(yearlyGoals)
+      .values(goalsData)
+      .onConflictDoUpdate({
+        target: [yearlyGoals.podMemberId, yearlyGoals.year],
         set: {
           goals: goalsData.goals,
           updatedAt: new Date(),
