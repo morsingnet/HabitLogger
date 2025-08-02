@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
-import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users, Target, Clock, Play, Pause, Square, TrendingUp, UserCheck, Minus } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users, Target, Clock, Play, Pause, Square, TrendingUp, UserCheck, Minus, ChevronDown, ChevronUp } from "lucide-react";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -177,6 +177,7 @@ export default function HabitTracker() {
     workedHabits: ""
   });
   const [editingDailyNotes, setEditingDailyNotes] = useState<Record<string, string>>({});
+  const [isDailyNotesCollapsed, setIsDailyNotesCollapsed] = useState(true); // Start minimized
   const habitNameTimersRef = useRef<Record<number, NodeJS.Timeout>>({});
   const { toast } = useToast();
   const { user, isAuthenticated, isLoading } = useAuth();
@@ -2007,42 +2008,54 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
 
         {/* Daily Notes */}
         <div className="mb-4">
-          <h3 className="text-lg font-semibold text-slate-900 mb-4">Daily Notes</h3>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {weekDates.map((date, index) => {
-              const dateStr = formatDate(date);
-              const noteText = getNotesForDate(dateStr);
-              
-              return (
-                <Card key={index}>
-                  <CardContent className="p-4">
-                    <div className="flex items-center justify-between mb-3">
-                      <h4 className="font-medium text-slate-900">
-                        {getDayName(date)}
-                      </h4>
-                      <span className="text-xs text-slate-500">
-                        {getDateNumber(date)}
-                      </span>
-                    </div>
-                    
-                    <Textarea
-                      placeholder="Add your notes for today..."
-                      value={noteText}
-                      onChange={(e) => handleNotesChange(dateStr, e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                          handleSaveDailyNote(dateStr);
-                        }
-                      }}
-                      className="w-full h-24 text-sm text-slate-700 placeholder-slate-400 border border-slate-200 rounded-lg resize-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
-                    />
-                    <div className="text-xs text-slate-400 mt-1">Press Ctrl+Enter to save</div>
-                  </CardContent>
-                </Card>
-              );
-            })}
+          <div 
+            className="flex items-center justify-between cursor-pointer py-2 hover:bg-slate-50 rounded transition-colors"
+            onClick={() => setIsDailyNotesCollapsed(!isDailyNotesCollapsed)}
+          >
+            <h3 className="text-lg font-semibold text-slate-900">Daily Notes</h3>
+            {isDailyNotesCollapsed ? (
+              <ChevronDown className="w-5 h-5 text-slate-600" />
+            ) : (
+              <ChevronUp className="w-5 h-5 text-slate-600" />
+            )}
           </div>
+          
+          {!isDailyNotesCollapsed && (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 mt-4">
+              {weekDates.map((date, index) => {
+                const dateStr = formatDate(date);
+                const noteText = getNotesForDate(dateStr);
+                
+                return (
+                  <Card key={index}>
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between mb-3">
+                        <h4 className="font-medium text-slate-900">
+                          {getDayName(date)}
+                        </h4>
+                        <span className="text-xs text-slate-500">
+                          {getDateNumber(date)}
+                        </span>
+                      </div>
+                      
+                      <Textarea
+                        placeholder="Add your notes for today..."
+                        value={noteText}
+                        onChange={(e) => handleNotesChange(dateStr, e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                            handleSaveDailyNote(dateStr);
+                          }
+                        }}
+                        className="w-full h-24 text-sm text-slate-700 placeholder-slate-400 border border-slate-200 rounded-lg resize-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                      />
+                      <div className="text-xs text-slate-400 mt-1">Press Ctrl+Enter to save</div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Weekly Notes Section */}
