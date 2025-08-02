@@ -35,6 +35,7 @@ function GoalsCard({
   title, 
   value, 
   onChange, 
+  onSave,
   placeholder, 
   isPending, 
   iconColor = "text-indigo-600" 
@@ -42,6 +43,7 @@ function GoalsCard({
   title: string;
   value: string;
   onChange: (value: string) => void;
+  onSave: () => void;
   placeholder: string;
   isPending: boolean;
   iconColor?: string;
@@ -59,10 +61,17 @@ function GoalsCard({
           placeholder={placeholder}
           className="min-h-20 text-sm"
           disabled={isPending}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+              onSave();
+            }
+          }}
+          onBlur={onSave}
         />
         {isPending && (
           <div className="text-xs text-slate-500 mt-1">Saving...</div>
         )}
+        <div className="text-xs text-slate-400 mt-1">Press Ctrl+Enter to save or click elsewhere</div>
       </CardContent>
     </Card>
   );
@@ -159,6 +168,8 @@ export default function HabitTracker() {
   const [isTimerSticky, setIsTimerSticky] = useState(false);
   const [timerDuration, setTimerDuration] = useState(60); // Timer duration in minutes
   const [editingHabitNames, setEditingHabitNames] = useState<Record<number, string>>({});
+  const [editingQuarterlyGoals, setEditingQuarterlyGoals] = useState<string>("");
+  const [editingYearlyGoals, setEditingYearlyGoals] = useState<string>("");
   const habitNameTimersRef = useRef<Record<number, NodeJS.Timeout>>({});
   const { toast } = useToast();
   const { user, isAuthenticated, isLoading } = useAuth();
@@ -900,6 +911,24 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
       });
     }
   }, [editingHabitNames, updateHabitMutation]);
+  
+  const handleQuarterlyGoalsSave = useCallback(() => {
+    const currentValue = editingQuarterlyGoals || quarterlyGoals?.goals || '';
+    const originalValue = quarterlyGoals?.goals || '';
+    if (editingQuarterlyGoals !== "" && currentValue !== originalValue) {
+      updateGoalsMutation.mutate(editingQuarterlyGoals);
+      setEditingQuarterlyGoals("");
+    }
+  }, [editingQuarterlyGoals, quarterlyGoals?.goals, updateGoalsMutation]);
+  
+  const handleYearlyGoalsSave = useCallback(() => {
+    const currentValue = editingYearlyGoals || yearlyGoals?.goals || '';
+    const originalValue = yearlyGoals?.goals || '';
+    if (editingYearlyGoals !== "" && currentValue !== originalValue) {
+      updateYearlyGoalsMutation.mutate(editingYearlyGoals);
+      setEditingYearlyGoals("");
+    }
+  }, [editingYearlyGoals, yearlyGoals?.goals, updateYearlyGoalsMutation]);
 
   const handleWeeklyTargetChange = useCallback((habitId: number, weeklyTarget: number) => {
     updateHabitMutation.mutate({ id: habitId, updates: { weeklyTarget } });
@@ -1109,8 +1138,9 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                 {/* Yearly Goals - Full Width */}
                 <GoalsCard
                   title={`${currentYear} Yearly Goals - ${podMembers.find(m => m.id === selectedMemberId)?.displayName}`}
-                  value={yearlyGoals?.goals || ''}
-                  onChange={(value) => updateYearlyGoalsMutation.mutate(value)}
+                  value={editingYearlyGoals || yearlyGoals?.goals || ''}
+                  onChange={(value) => setEditingYearlyGoals(value)}
+                  onSave={handleYearlyGoalsSave}
                   placeholder="Enter your yearly goals and vision..."
                   isPending={updateYearlyGoalsMutation.isPending}
                   iconColor="text-purple-600"
@@ -1128,15 +1158,22 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                         </h3>
                       </div>
                       <Textarea
-                        value={quarterlyGoals?.goals || ''}
-                        onChange={(e) => updateGoalsMutation.mutate(e.target.value)}
+                        value={editingQuarterlyGoals || quarterlyGoals?.goals || ''}
+                        onChange={(e) => setEditingQuarterlyGoals(e.target.value)}
                         placeholder="Enter your quarterly goals and aspirations..."
                         className="min-h-20 text-sm"
                         disabled={updateGoalsMutation.isPending}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                            handleQuarterlyGoalsSave();
+                          }
+                        }}
+                        onBlur={handleQuarterlyGoalsSave}
                       />
                       {updateGoalsMutation.isPending && (
                         <div className="text-xs text-slate-500 mt-1">Saving...</div>
                       )}
+                      <div className="text-xs text-slate-400 mt-1">Press Ctrl+Enter to save or click elsewhere</div>
                       
                       {/* Weekly Progress Chart - Selected Pod Members */}
                       <div className="mt-4 border-t pt-4">
