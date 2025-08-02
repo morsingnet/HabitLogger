@@ -223,11 +223,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Toggle habit completion
   app.post("/api/habit-completions", isAuthenticated, async (req: any, res) => {
     try {
+      console.log("DEBUG: Raw request body:", req.body);
       const completionData = insertHabitCompletionSchema.parse(req.body);
+      console.log("DEBUG: Parsed completion data:", completionData);
       const completion = await storage.upsertHabitCompletion(completionData);
+      console.log("DEBUG: Saved completion:", completion);
       res.json(completion);
     } catch (error) {
       if (error instanceof z.ZodError) {
+        console.log("DEBUG: Zod validation error:", error.errors);
         return res.status(400).json({ message: "Invalid request data", errors: error.errors });
       }
       console.error("Error toggling habit completion:", error);
