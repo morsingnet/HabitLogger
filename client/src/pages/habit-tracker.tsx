@@ -176,6 +176,7 @@ export default function HabitTracker() {
     struggledHabits: "",
     workedHabits: ""
   });
+  const [editingDailyNotes, setEditingDailyNotes] = useState<Record<string, string>>({});
   const habitNameTimersRef = useRef<Record<number, NodeJS.Timeout>>({});
   const { toast } = useToast();
   const { user, isAuthenticated, isLoading } = useAuth();
@@ -493,6 +494,17 @@ export default function HabitTracker() {
       });
     }
   }, [weeklyNotes]);
+
+  // Set editing state when daily notes load
+  useEffect(() => {
+    if (notes.length > 0) {
+      const notesByDate: Record<string, string> = {};
+      notes.forEach(note => {
+        notesByDate[note.date] = note.notes || '';
+      });
+      setEditingDailyNotes(notesByDate);
+    }
+  }, [notes]);
 
   // Update habit mutation
   const updateHabitMutation = useMutation({
@@ -1046,8 +1058,15 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
   };
 
   const handleNotesChange = useCallback((date: string, notes: string) => {
-    saveNotesMutation.mutate({ date, notes });
-  }, [saveNotesMutation]);
+    setEditingDailyNotes(prev => ({ ...prev, [date]: notes }));
+  }, []);
+
+  const handleSaveDailyNote = useCallback((date: string) => {
+    const notes = editingDailyNotes[date];
+    if (notes !== undefined) {
+      saveNotesMutation.mutate({ date, notes, podMemberId: selectedMemberId });
+    }
+  }, [editingDailyNotes, saveNotesMutation, selectedMemberId]);
 
   const getHabitState = (habitId: number, date: string): 'completed' | 'missed' | 'unmarked' => {
     const completion = completions.find(
@@ -1063,6 +1082,10 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
   };
 
   const getNotesForDate = (date: string): string => {
+    // Return editing state if it exists, otherwise return saved notes
+    if (editingDailyNotes[date] !== undefined) {
+      return editingDailyNotes[date];
+    }
     const note = notes.find(n => n.date === date);
     return note?.notes || "";
   };
@@ -2099,13 +2122,113 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                       placeholder="Add your notes for today..."
                       value={noteText}
                       onChange={(e) => handleNotesChange(dateStr, e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                          handleSaveDailyNote(dateStr);
+                        }
+                      }}
                       className="w-full h-24 text-sm text-slate-700 placeholder-slate-400 border border-slate-200 rounded-lg resize-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
                     />
+                    <div className="text-xs text-slate-400 mt-1">Press Ctrl+Enter to save</div>
                   </CardContent>
                 </Card>
               );
             })}
           </div>
+        </div>
+
+        {/* Weekly Notes Section */}
+        <div className="mb-4">
+          <h3 className="text-lg font-semibold text-slate-900 mb-4">
+            Weekly Notes - {podMembers.find(m => m.id === selectedMemberId)?.displayName}
+          </h3>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Card>
+              <CardContent className="p-4">
+                <label className="block text-sm font-medium text-slate-700 mb-2">
+                  Last Week's Commitments
+                </label>
+                <Textarea
+                  value={editingWeeklyNotes.lastWeeksCommitments}
+                  onChange={(e) => setEditingWeeklyNotes(prev => ({ ...prev, lastWeeksCommitments: e.target.value }))}
+                  placeholder="What did you commit to last week?"
+                  className="min-h-20 text-sm"
+                  disabled={saveWeeklyNotesMutation.isPending}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                      handleSaveWeeklyNotes();
+                    }
+                  }}
+                />
+              </CardContent>
+            </Card>
+            
+            <Card>
+              <CardContent className="p-4">
+                <label className="block text-sm font-medium text-slate-700 mb-2">
+                  Next Week's Commitments
+                </label>
+                <Textarea
+                  value={editingWeeklyNotes.nextWeeksCommitments}
+                  onChange={(e) => setEditingWeeklyNotes(prev => ({ ...prev, nextWeeksCommitments: e.target.value }))}
+                  placeholder="What will you commit to next week?"
+                  className="min-h-20 text-sm"
+                  disabled={saveWeeklyNotesMutation.isPending}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                      handleSaveWeeklyNotes();
+                    }
+                  }}
+                />
+              </CardContent>
+            </Card>
+            
+            <Card>
+              <CardContent className="p-4">
+                <label className="block text-sm font-medium text-slate-700 mb-2">
+                  Habits I Struggled With This Week
+                </label>
+                <Textarea
+                  value={editingWeeklyNotes.struggledHabits}
+                  onChange={(e) => setEditingWeeklyNotes(prev => ({ ...prev, struggledHabits: e.target.value }))}
+                  placeholder="Which habits were challenging this week?"
+                  className="min-h-20 text-sm"
+                  disabled={saveWeeklyNotesMutation.isPending}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                      handleSaveWeeklyNotes();
+                    }
+                  }}
+                />
+              </CardContent>
+            </Card>
+            
+            <Card>
+              <CardContent className="p-4">
+                <label className="block text-sm font-medium text-slate-700 mb-2">
+                  Habits That Worked This Week
+                </label>
+                <Textarea
+                  value={editingWeeklyNotes.workedHabits}
+                  onChange={(e) => setEditingWeeklyNotes(prev => ({ ...prev, workedHabits: e.target.value }))}
+                  placeholder="Which habits went well this week?"
+                  className="min-h-20 text-sm"
+                  disabled={saveWeeklyNotesMutation.isPending}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                      handleSaveWeeklyNotes();
+                    }
+                  }}
+                />
+              </CardContent>
+            </Card>
+          </div>
+          
+          {saveWeeklyNotesMutation.isPending && (
+            <div className="text-xs text-slate-500 mt-2">Saving...</div>
+          )}
+          <div className="text-xs text-slate-400 mt-2">Press Ctrl+Enter to save</div>
         </div>
 
         {/* Habit Details */}
