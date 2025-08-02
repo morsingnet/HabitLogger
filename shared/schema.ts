@@ -68,6 +68,7 @@ export const habitCompletions = pgTable("habit_completions", {
   habitId: integer("habit_id").notNull(),
   date: date("date").notNull(),
   completed: boolean("completed").notNull().default(false),
+  missed: boolean("missed").notNull().default(false),
 }, (table) => ({
   habitDateUnique: unique("habit_date_unique").on(table.habitId, table.date),
 }));

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
-import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users, Target, Clock, Play, Pause, Square, TrendingUp, UserCheck } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users, Target, Clock, Play, Pause, Square, TrendingUp, UserCheck, Minus } from "lucide-react";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -550,15 +550,16 @@ export default function HabitTracker() {
 
   // Toggle habit completion mutation
   const toggleHabitMutation = useMutation({
-    mutationFn: async ({ habitId, date, completed }: { habitId: number; date: string; completed: boolean }) => {
+    mutationFn: async ({ habitId, date, completed, missed }: { habitId: number; date: string; completed: boolean; missed: boolean }) => {
       const response = await apiRequest("POST", "/api/habit-completions", {
         habitId,
         date,
         completed,
+        missed,
       });
       return response.json();
     },
-    onMutate: async ({ habitId, date, completed }) => {
+    onMutate: async ({ habitId, date, completed, missed }) => {
       // Cancel outgoing refetches
       const queryKey = ["/api/pods", selectedPodId, "members", selectedMemberId, "habit-completions", weekRange.start, weekRange.end];
       await queryClient.cancelQueries({ queryKey });
@@ -572,11 +573,11 @@ export default function HabitTracker() {
         if (existingIndex >= 0) {
           // Update existing completion
           const updated = [...old];
-          updated[existingIndex] = { ...updated[existingIndex], completed };
+          updated[existingIndex] = { ...updated[existingIndex], completed, missed };
           return updated;
         } else {
           // Add new completion
-          return [...old, { id: Date.now(), habitId, date, completed }];
+          return [...old, { id: Date.now(), habitId, date, completed, missed }];
         }
       });
       
@@ -951,12 +952,30 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
     const existingCompletion = completions.find(
       c => c.habitId === habitId && c.date === date
     );
-    const newCompleted = !existingCompletion?.completed;
+    
+    // Three-state cycle: unmarked → completed → missed → unmarked
+    let newCompleted = false;
+    let newMissed = false;
+    
+    if (!existingCompletion || (!existingCompletion.completed && !existingCompletion.missed)) {
+      // Currently unmarked → set to completed
+      newCompleted = true;
+      newMissed = false;
+    } else if (existingCompletion.completed) {
+      // Currently completed → set to missed
+      newCompleted = false;
+      newMissed = true;
+    } else if (existingCompletion.missed) {
+      // Currently missed → set to unmarked
+      newCompleted = false;
+      newMissed = false;
+    }
     
     toggleHabitMutation.mutate({
       habitId,
       date,
       completed: newCompleted,
+      missed: newMissed,
     });
   };
 
@@ -964,11 +983,17 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
     saveNotesMutation.mutate({ date, notes });
   }, [saveNotesMutation]);
 
-  const isHabitCompleted = (habitId: number, date: string): boolean => {
+  const getHabitState = (habitId: number, date: string): 'completed' | 'missed' | 'unmarked' => {
     const completion = completions.find(
       c => c.habitId === habitId && c.date === date
     );
-    return completion?.completed || false;
+    if (completion?.completed) return 'completed';
+    if (completion?.missed) return 'missed';
+    return 'unmarked';
+  };
+
+  const isHabitCompleted = (habitId: number, date: string): boolean => {
+    return getHabitState(habitId, date) === 'completed';
   };
 
   const getNotesForDate = (date: string): string => {
@@ -1844,18 +1869,33 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                       {/* Day Checkboxes */}
                       {weekDates.map((date) => {
                         const dateStr = formatDate(date);
-                        const isCompleted = isHabitCompleted(habit.id, dateStr);
+                        const habitState = getHabitState(habit.id, dateStr);
+                        
+                        let buttonStyle = '';
+                        let icon = null;
+                        let tooltipText = '';
+                        
+                        if (habitState === 'completed') {
+                          buttonStyle = 'bg-emerald-500 border-emerald-500 text-white';
+                          icon = <Check className="w-3 h-3" />;
+                          tooltipText = 'Completed - Click to mark as missed';
+                        } else if (habitState === 'missed') {
+                          buttonStyle = 'bg-red-500 border-red-500 text-white line-through';
+                          icon = <X className="w-3 h-3" />;
+                          tooltipText = 'Missed - Click to clear';
+                        } else {
+                          buttonStyle = 'bg-white border-slate-300 hover:border-emerald-400';
+                          tooltipText = 'Not marked - Click to mark as completed';
+                        }
+                        
                         return (
                           <div key={date.toISOString()} className="flex justify-center p-2">
                             <button
                               onClick={() => handleToggleHabit(habit.id, dateStr)}
-                              className={`w-6 h-6 rounded border-2 flex items-center justify-center transition-all duration-200 hover:scale-110 ${
-                                isCompleted
-                                  ? 'bg-emerald-500 border-emerald-500 text-white'
-                                  : 'bg-white border-slate-300 hover:border-emerald-400'
-                              }`}
+                              className={`w-6 h-6 rounded border-2 flex items-center justify-center transition-all duration-200 hover:scale-110 ${buttonStyle}`}
+                              title={tooltipText}
                             >
-                              {isCompleted && <Check className="w-3 h-3" />}
+                              {icon}
                             </button>
                           </div>
                         );
