@@ -483,28 +483,26 @@ export default function HabitTracker() {
     }
   }, [podMembers, selectedMemberId, user, selectedProgressMembers.length, selectedAttendanceMembers.length]);
 
-  // Set editing state when weekly notes load
+  // Set editing state when weekly notes load or selectedMemberId changes
   useEffect(() => {
-    if (weeklyNotes && Object.keys(weeklyNotes).length > 0) {
-      setEditingWeeklyNotes({
-        lastWeeksCommitments: weeklyNotes.lastWeeksCommitments || "",
-        nextWeeksCommitments: weeklyNotes.nextWeeksCommitments || "",
-        struggledHabits: weeklyNotes.struggledHabits || "",
-        workedHabits: weeklyNotes.workedHabits || ""
-      });
-    }
-  }, [weeklyNotes]);
+    // Always reset the editing state when weeklyNotes changes (even if empty) or when member changes
+    setEditingWeeklyNotes({
+      lastWeeksCommitments: weeklyNotes?.lastWeeksCommitments || "",
+      nextWeeksCommitments: weeklyNotes?.nextWeeksCommitments || "",
+      struggledHabits: weeklyNotes?.struggledHabits || "",
+      workedHabits: weeklyNotes?.workedHabits || ""
+    });
+  }, [weeklyNotes, selectedMemberId]);
 
-  // Set editing state when daily notes load
+  // Set editing state when daily notes load or selectedMemberId changes
   useEffect(() => {
-    if (notes.length > 0) {
-      const notesByDate: Record<string, string> = {};
-      notes.forEach(note => {
-        notesByDate[note.date] = note.notes || '';
-      });
-      setEditingDailyNotes(notesByDate);
-    }
-  }, [notes]);
+    // Always reset the editing state when notes change (even if empty) or when member changes
+    const notesByDate: Record<string, string> = {};
+    notes.forEach(note => {
+      notesByDate[note.date] = note.notes || '';
+    });
+    setEditingDailyNotes(notesByDate);
+  }, [notes, selectedMemberId]);
 
   // Update habit mutation
   const updateHabitMutation = useMutation({
