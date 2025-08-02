@@ -30,6 +30,91 @@ function getYearFromDate(date: Date): string {
   return date.getFullYear().toString();
 }
 
+// Helper component for Goals Section
+function GoalsCard({ 
+  title, 
+  value, 
+  onChange, 
+  placeholder, 
+  isPending, 
+  iconColor = "text-indigo-600" 
+}: {
+  title: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  isPending: boolean;
+  iconColor?: string;
+}) {
+  return (
+    <Card className="bg-white/80 backdrop-blur-sm">
+      <CardContent className="p-4">
+        <div className="flex items-center space-x-2 mb-3">
+          <Target className={`w-5 h-5 ${iconColor}`} />
+          <h3 className="font-semibold text-slate-900">{title}</h3>
+        </div>
+        <Textarea
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className="min-h-20 text-sm"
+          disabled={isPending}
+        />
+        {isPending && (
+          <div className="text-xs text-slate-500 mt-1">Saving...</div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// Helper component for Member Selection
+function MemberSelector({
+  members,
+  selectedMembers,
+  onSelectionChange,
+  label = "Show:"
+}: {
+  members: Array<{ id: string; displayName: string; [key: string]: any }>;
+  selectedMembers: string[];
+  onSelectionChange: (memberIds: string[]) => void;
+  label?: string;
+}) {
+  const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
+  
+  return (
+    <div className="flex items-center space-x-2">
+      <span className="text-xs text-slate-600">{label}</span>
+      <div className="flex items-center space-x-1">
+        {members.map((member) => {
+          const isSelected = selectedMembers.includes(member.id);
+          const colorIndex = members.findIndex(m => m.id === member.id);
+          return (
+            <button
+              key={member.id}
+              onClick={() => {
+                if (isSelected) {
+                  onSelectionChange(selectedMembers.filter(id => id !== member.id));
+                } else {
+                  onSelectionChange([...selectedMembers, member.id]);
+                }
+              }}
+              className={`px-2 py-1 text-xs rounded border transition-all ${
+                isSelected 
+                  ? 'text-white border-transparent shadow-sm' 
+                  : 'text-slate-600 border-slate-300 hover:border-slate-400'
+              }`}
+              style={isSelected ? { backgroundColor: memberColors[colorIndex] } : {}}
+            >
+              {member.displayName}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function formatTime(seconds: number): string {
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
@@ -1007,26 +1092,14 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
             <div className="bg-gradient-to-r from-indigo-50 to-blue-50 border-b border-slate-200">
               <div className="max-w-4xl mx-auto px-4 py-4 space-y-4">
                 {/* Yearly Goals - Full Width */}
-                <Card className="bg-white/80 backdrop-blur-sm">
-                  <CardContent className="p-4">
-                    <div className="flex items-center space-x-2 mb-3">
-                      <Target className="w-5 h-5 text-purple-600" />
-                      <h3 className="font-semibold text-slate-900">
-                        {currentYear} Yearly Goals - {podMembers.find(m => m.id === selectedMemberId)?.displayName}
-                      </h3>
-                    </div>
-                    <Textarea
-                      value={yearlyGoals?.goals || ''}
-                      onChange={(e) => updateYearlyGoalsMutation.mutate(e.target.value)}
-                      placeholder="Enter your yearly goals and vision..."
-                      className="min-h-20 text-sm"
-                      disabled={updateYearlyGoalsMutation.isPending}
-                    />
-                    {updateYearlyGoalsMutation.isPending && (
-                      <div className="text-xs text-slate-500 mt-1">Saving...</div>
-                    )}
-                  </CardContent>
-                </Card>
+                <GoalsCard
+                  title={`${currentYear} Yearly Goals - ${podMembers.find(m => m.id === selectedMemberId)?.displayName}`}
+                  value={yearlyGoals?.goals || ''}
+                  onChange={(value) => updateYearlyGoalsMutation.mutate(value)}
+                  placeholder="Enter your yearly goals and vision..."
+                  isPending={updateYearlyGoalsMutation.isPending}
+                  iconColor="text-purple-600"
+                />
 
                 {/* Quarterly Goals and Timer Row */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -1059,36 +1132,12 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                           </div>
                           
                           {/* Member Selection for Chart */}
-                          <div className="flex items-center space-x-2">
-                            <span className="text-xs text-slate-600">Show:</span>
-                            <div className="flex items-center space-x-1">
-                              {podMembers.map((member) => {
-                                const isSelected = selectedProgressMembers.includes(member.id);
-                                const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
-                                const colorIndex = podMembers.findIndex(m => m.id === member.id);
-                                return (
-                                  <button
-                                    key={member.id}
-                                    onClick={() => {
-                                      if (isSelected) {
-                                        setSelectedProgressMembers(prev => prev.filter(id => id !== member.id));
-                                      } else {
-                                        setSelectedProgressMembers(prev => [...prev, member.id]);
-                                      }
-                                    }}
-                                    className={`px-2 py-1 text-xs rounded border transition-all ${
-                                      isSelected 
-                                        ? 'text-white border-transparent shadow-sm' 
-                                        : 'text-slate-600 border-slate-300 hover:border-slate-400'
-                                    }`}
-                                    style={isSelected ? { backgroundColor: memberColors[colorIndex] } : {}}
-                                  >
-                                    {member.displayName}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
+                          <MemberSelector
+                            members={podMembers}
+                            selectedMembers={selectedProgressMembers}
+                            onSelectionChange={setSelectedProgressMembers}
+                            label="Show:"
+                          />
                         </div>
                         
                         <div className="h-40">
