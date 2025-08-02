@@ -887,22 +887,19 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
   const handleHabitNameChange = useCallback((habitId: number, name: string) => {
     // Update local state immediately for responsive UI
     setEditingHabitNames(prev => ({ ...prev, [habitId]: name }));
-    
-    // Clear existing timer for this habit
-    if (habitNameTimersRef.current[habitId]) {
-      clearTimeout(habitNameTimersRef.current[habitId]);
-    }
-    
-    // Set new timer to save after user stops typing
-    habitNameTimersRef.current[habitId] = setTimeout(() => {
+  }, []);
+  
+  const handleHabitNameSave = useCallback((habitId: number) => {
+    const name = editingHabitNames[habitId];
+    if (name !== undefined) {
       updateHabitMutation.mutate({ id: habitId, updates: { name } });
       // Clear from editing state after save
       setEditingHabitNames(prev => {
         const { [habitId]: _, ...rest } = prev;
         return rest;
       });
-    }, 800); // 800ms delay
-  }, [updateHabitMutation]);
+    }
+  }, [editingHabitNames, updateHabitMutation]);
 
   const handleWeeklyTargetChange = useCallback((habitId: number, weeklyTarget: number) => {
     updateHabitMutation.mutate({ id: habitId, updates: { weeklyTarget } });
@@ -1776,8 +1773,13 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                           className="border-none shadow-none p-1 font-medium text-slate-800 bg-transparent focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-0 min-w-0"
                           onKeyPress={(e) => {
                             if (e.key === 'Enter') {
+                              handleHabitNameSave(habit.id);
                               e.currentTarget.blur();
                             }
+                          }}
+                          onBlur={() => {
+                            // Also save when user clicks away from the input
+                            handleHabitNameSave(habit.id);
                           }}
                         />
                         <Button
