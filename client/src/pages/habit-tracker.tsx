@@ -1176,32 +1176,32 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                           data={quarterWeeks.map((weekStart, index) => {
                             const weekEnd = new Date(weekStart);
                             weekEnd.setDate(weekEnd.getDate() + 6);
-                                
-                                const weekData: any = {
-                                  week: `W${index + 1}`,
-                                  date: weekStart.toISOString().split('T')[0]
-                                };
-                                
-                                // Calculate progress for each pod member
-                                allMembersQuarterData.forEach((memberData) => {
-                                  const { member, habits: memberHabits, completions: memberCompletions } = memberData;
-                                  
-                                  const weekCompletions = memberCompletions.filter((completion: any) => {
-                                    const completionDate = new Date(completion.date);
-                                    return completionDate >= weekStart && completionDate <= weekEnd && completion.completed;
-                                  });
-                                  
-                                  const totalPossibleCompletions = memberHabits.length * 7; // 7 days per week
-                                  const completionRate = totalPossibleCompletions > 0 ? 
-                                    (weekCompletions.length / totalPossibleCompletions) * 100 : 0;
-                                  
-                                  weekData[member.displayName] = Math.round(completionRate);
-                                });
-                                
-                                return weekData;
-                              })}
-                              margin={{ top: 5, right: 10, left: 10, bottom: 5 }}
-                            >
+                            
+                            const weekData: any = {
+                              week: `W${index + 1}`,
+                              date: weekStart.toISOString().split('T')[0]
+                            };
+                            
+                            // Calculate progress for each pod member
+                            allMembersQuarterData.forEach((memberData) => {
+                              const { member, habits: memberHabits, completions: memberCompletions } = memberData;
+                              
+                              const weekCompletions = memberCompletions.filter((completion: any) => {
+                                const completionDate = new Date(completion.date);
+                                return completionDate >= weekStart && completionDate <= weekEnd && completion.completed;
+                              });
+                              
+                              const totalPossibleCompletions = memberHabits.length * 7; // 7 days per week
+                              const completionRate = totalPossibleCompletions > 0 ? 
+                                (weekCompletions.length / totalPossibleCompletions) * 100 : 0;
+                              
+                              weekData[member.displayName] = Math.round(completionRate);
+                            });
+                            
+                            return weekData;
+                          })}
+                          margin={{ top: 5, right: 10, left: 10, bottom: 5 }}
+                        >
                               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                               <XAxis 
                                 dataKey="week" 
@@ -1278,7 +1278,6 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                             );
                           })}
                         </div>
-                      </div>
                     </CardContent>
                   </Card>
 
@@ -1292,9 +1291,9 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                         </div>
                         {timerSession && (
                           <div className="text-lg font-mono font-bold text-slate-900">
-                            {formatTime(timerSession.remainingSeconds || 0)}
+                            {formatTime(timerSession.remainingSeconds ?? 0)}
                             <div className="text-xs text-slate-500">
-                              Status: {timerSession.status} | Remaining: {timerSession.remainingSeconds}s
+                              Status: {timerSession.status} | Remaining: {timerSession.remainingSeconds ?? 0}s
                             </div>
                           </div>
                         )}
@@ -1383,11 +1382,13 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
               </div>
             </div>
           </div>
+        </div>
+      )}
 
-          {/* Right Sidebar - Attendance Features */}
-          <div className={`fixed top-0 right-0 w-80 h-full bg-white border-l border-slate-200 shadow-lg overflow-y-auto transform transition-transform duration-300 ease-in-out z-50 ${
-            showSidebar ? 'translate-x-0' : 'translate-x-full'
-          }`}>
+      {/* Right Sidebar - Attendance Features */}
+      <div className={`fixed top-0 right-0 w-80 h-full bg-white border-l border-slate-200 shadow-lg overflow-y-auto transform transition-transform duration-300 ease-in-out z-50 ${
+        showSidebar ? 'translate-x-0' : 'translate-x-full'
+      }`}>
             <div className="p-4 space-y-4">
               {/* Weekly Attendance Tracking */}
               <Card className="bg-white">
@@ -1598,11 +1599,10 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
             </div>
           </div>
         </div>
-      )}
 
-      {/* Sticky Timer Bar */}
-      {isTimerSticky && selectedMemberId && (
-        <div className="fixed top-0 left-0 right-0 bg-white/95 backdrop-blur-sm border-b border-slate-200 shadow-lg z-30">
+        {/* Sticky Timer Bar */}
+        {isTimerSticky && (
+          <div className="fixed top-0 left-0 right-0 bg-white/95 backdrop-blur-sm border-b border-slate-200 shadow-lg z-30">
           <div className="max-w-6xl mx-auto px-4 py-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-3">
@@ -1610,7 +1610,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                 <span className="font-medium text-slate-900 text-sm">Pod Timer</span>
                 {timerSession && (
                   <div className="text-sm font-mono font-bold text-slate-900">
-                    {formatTime(timerSession.remainingSeconds || 0)}
+                    {formatTime(timerSession.remainingSeconds ?? 0)}
                   </div>
                 )}
               </div>
