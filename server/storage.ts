@@ -264,6 +264,7 @@ export class DatabaseStorage implements IStorage {
         target: [habitCompletions.habitId, habitCompletions.date],
         set: {
           completed: completion.completed,
+          missed: completion.missed,
         },
       })
       .returning();
