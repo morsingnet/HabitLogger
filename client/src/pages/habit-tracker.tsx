@@ -1323,20 +1323,31 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                   date: weekStart.toISOString().split('T')[0]
                                 };
                                 
-                                // Calculate progress for each pod member
+                                // Calculate progress for each pod member based on their weekly targets
                                 allMembersQuarterData.forEach((memberData) => {
                                   const { member, habits: memberHabits, completions: memberCompletions } = memberData;
                                   
-                                  const weekCompletions = memberCompletions.filter((completion: any) => {
-                                    const completionDate = new Date(completion.date);
-                                    return completionDate >= weekStart && completionDate <= weekEnd && completion.completed;
+                                  // Calculate progress for each habit individually, then average
+                                  let totalCompletionRate = 0;
+                                  let habitCount = 0;
+                                  
+                                  memberHabits.forEach((habit: any) => {
+                                    const habitCompletions = memberCompletions.filter((completion: any) => {
+                                      const completionDate = new Date(completion.date);
+                                      return completionDate >= weekStart && 
+                                             completionDate <= weekEnd && 
+                                             completion.completed && 
+                                             completion.habitId === habit.id;
+                                    });
+                                    
+                                    const weeklyTarget = habit.weeklyTarget || 7;
+                                    const habitCompletionRate = (habitCompletions.length / weeklyTarget) * 100;
+                                    totalCompletionRate += Math.min(100, habitCompletionRate); // Cap at 100% per habit
+                                    habitCount++;
                                   });
                                   
-                                  const totalPossibleCompletions = memberHabits.length * 7; // 7 days per week
-                                  const completionRate = totalPossibleCompletions > 0 ? 
-                                    (weekCompletions.length / totalPossibleCompletions) * 100 : 0;
-                                  
-                                  weekData[member.displayName] = Math.min(100, Math.round(completionRate));
+                                  const overallCompletionRate = habitCount > 0 ? (totalCompletionRate / habitCount) : 0;
+                                  weekData[member.displayName] = Math.round(overallCompletionRate);
                                 });
                                 
                                 return weekData;
