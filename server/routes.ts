@@ -360,10 +360,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const daysInRange = Math.ceil((endDateObj.getTime() - startDateObj.getTime()) / (1000 * 60 * 60 * 24)) + 1;
       const totalPossible = habits.length * daysInRange;
       
-      // Calculate summary statistics
+      // Calculate summary statistics using same method as main weekly progress
       const totalCompletions = completions.filter(c => c.completed).length;
       const totalTarget = habits.reduce((sum, habit) => sum + (habit.weeklyTarget || 7), 0);
-      const overallCompletionRate = totalPossible > 0 ? Math.min(100, Math.round((totalCompletions / totalPossible) * 100)) : 0;
+      const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompletions / totalTarget) * 100)) : 0;
       
       const exportData = {
         week: weekTitle,
