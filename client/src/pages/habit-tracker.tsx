@@ -138,17 +138,17 @@ function getQuarterWeeks(quarter: string): Date[] {
   const quarterStart = new Date(parseInt(year), startMonth, 1);
   const quarterEnd = new Date(parseInt(year), startMonth + 3, 0);
   
-  // Get all Monday dates for the quarter
+  // Get all Monday dates for the quarter, including partial weeks
   const weeks: Date[] = [];
-  const current = new Date(quarterStart);
   
-  // Find first Monday of the quarter
-  current.setDate(1);
-  while (current.getDay() !== 1) {
-    current.setDate(current.getDate() + 1);
-  }
+  // Find the Monday of the week that contains the first day of the quarter
+  const firstWeekMonday = new Date(quarterStart);
+  const dayOfWeek = firstWeekMonday.getDay();
+  const daysToSubtract = dayOfWeek === 0 ? 6 : dayOfWeek - 1; // Sunday = 0, Monday = 1
+  firstWeekMonday.setDate(firstWeekMonday.getDate() - daysToSubtract);
   
-  // Collect all Mondays until quarter end
+  // Collect all Mondays from first week through quarter end
+  const current = new Date(firstWeekMonday);
   while (current <= quarterEnd) {
     weeks.push(new Date(current));
     current.setDate(current.getDate() + 7);
