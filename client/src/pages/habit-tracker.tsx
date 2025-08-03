@@ -1136,7 +1136,19 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
   };
 
   // Memoize expensive stats calculation
-  const stats = useMemo(() => calculateStats(), [habits, completions, weekDates]);
+  const stats = useMemo(() => {
+    const result = calculateStats();
+    // Debug main weekly progress calculation
+    console.log('Main Weekly Progress Debug:', {
+      weekRange,
+      totalCompleted: result.totalCompleted,
+      totalTarget: result.totalTarget,
+      overallPercentage: result.overallPercentage,
+      selectedMemberId,
+      completionsCount: completions.length
+    });
+    return result;
+  }, [habits, completions, weekDates, weekRange, selectedMemberId]);
 
   if (habitsLoading || completionsLoading || notesLoading) {
     return (
@@ -1339,6 +1351,18 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                   const totalCompleted = weekCompletions.length;
                                   const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
                                   const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
+                                  
+                                  // Debug logging for Week 5 (index 4)
+                                  if (index === 4 && member.id === selectedMemberId) {
+                                    console.log('Chart Week 5 Debug:', {
+                                      weekStart: weekStart.toISOString().split('T')[0],
+                                      weekEnd: weekEnd.toISOString().split('T')[0],
+                                      totalCompleted,
+                                      totalTarget,
+                                      overallCompletionRate,
+                                      memberName: member.displayName
+                                    });
+                                  }
                                   
                                   weekData[member.displayName] = overallCompletionRate;
                                 });
