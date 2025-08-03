@@ -2128,7 +2128,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                       break;
                                   }
                                   
-                                  toggleCompletion.mutate({
+                                  toggleHabitMutation.mutate({
                                     habitId: habit.id,
                                     date: dateStr,
                                     completed: newState.completed,
