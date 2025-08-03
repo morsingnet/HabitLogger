@@ -1406,6 +1406,33 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                   chartData.splice(insertIndex, 0, currentWeekData);
                                 }
                                 
+                                // DEBUG: Print chart data to see Week 5 values
+                                console.log('=== CHART DATA DEBUG ===');
+                                console.log('Complete chart data:', chartData);
+                                console.log('Chart data length:', chartData.length);
+                                
+                                // Find and log Week 5 specifically
+                                const week5Data = chartData.find(data => data.week === 'W5');
+                                if (week5Data) {
+                                  console.log('Week 5 data found:', week5Data);
+                                  Object.keys(week5Data).forEach(key => {
+                                    if (key !== 'week' && key !== 'date' && key !== 'isCurrentWeek') {
+                                      console.log(`Week 5 - ${key}: ${week5Data[key]}%`);
+                                    }
+                                  });
+                                } else {
+                                  console.log('Week 5 data NOT found in chart');
+                                }
+                                
+                                // Log current week info
+                                console.log('Current week range:', weekRange);
+                                console.log('Current week start date:', weekRange.start);
+                                console.log('Is current week in chart?', isCurrentWeekInChart);
+                                console.log('Selected member ID:', selectedMemberId);
+                                console.log('Main stats:', stats);
+                                console.log('Main stats overall percentage:', stats?.overallPercentage);
+                                console.log('=== END CHART DATA DEBUG ===');
+                                
                                 return chartData;
                               })()}
                               margin={{ top: 5, right: 10, left: 10, bottom: 5 }}
