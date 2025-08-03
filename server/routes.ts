@@ -385,8 +385,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         summary: {
           totalHabits: habits.length,
           totalCompletions,
-          totalTarget,
-          totalPossible,
+          totalTarget, // This is the correct max count (sum of weekly targets)
           overallCompletionRate
         }
       };
