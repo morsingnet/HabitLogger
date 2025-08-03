@@ -287,8 +287,13 @@ export default function HabitTracker() {
   }, [currentQuarter]);
   
   // Initialize chart member selections only if they're empty and we have a selected member
-  const currentProgressMembers = selectedProgressMembers.length > 0 ? selectedProgressMembers : (selectedMemberId ? [selectedMemberId] : []);
-  const currentAttendanceMembers = selectedAttendanceMembers.length > 0 ? selectedAttendanceMembers : (selectedMemberId ? [selectedMemberId] : []);
+  const currentProgressMembers = useMemo(() => {
+    return selectedProgressMembers.length > 0 ? selectedProgressMembers : (selectedMemberId ? [selectedMemberId] : []);
+  }, [selectedProgressMembers, selectedMemberId]);
+  
+  const currentAttendanceMembers = useMemo(() => {
+    return selectedAttendanceMembers.length > 0 ? selectedAttendanceMembers : (selectedMemberId ? [selectedMemberId] : []);
+  }, [selectedAttendanceMembers, selectedMemberId]);
   
   // Fetch habit completions for selected chart members for the entire quarter (for progress chart)
   const { data: allMembersQuarterData = [], isLoading: quarterCompletionsLoading } = useQuery<any[]>({
@@ -1357,7 +1362,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                 });
                                 
                                 // If current week is not in chart, add it
-                                if (!isCurrentWeekInChart && selectedMemberId && allMembersQuarterData.length > 0) {
+                                if (!isCurrentWeekInChart && selectedMemberId && allMembersQuarterData.length > 0 && stats) {
                                   const currentWeekData: any = {
                                     week: 'Current',
                                     date: weekRange.start,
@@ -1365,18 +1370,9 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                   };
                                   
                                   // For current week, use the stats from the main weekly progress calculation
-                                  if (stats && stats.overallPercentage !== undefined) {
-                                    // Find the current member in pod members and add their percentage
-                                    const currentMember = podMembers.find(m => m.id === selectedMemberId);
-                                    if (currentMember) {
-                                      currentWeekData[currentMember.displayName] = stats.overallPercentage;
-                                      console.log('Added current week to chart:', {
-                                        week: 'Current',
-                                        date: weekRange.start,
-                                        memberName: currentMember.displayName,
-                                        percentage: stats.overallPercentage
-                                      });
-                                    }
+                                  const currentMember = podMembers.find(m => m.id === selectedMemberId);
+                                  if (currentMember && stats.overallPercentage !== undefined) {
+                                    currentWeekData[currentMember.displayName] = stats.overallPercentage;
                                   }
                                   
                                   // Also add other selected members if they exist in quarter data
