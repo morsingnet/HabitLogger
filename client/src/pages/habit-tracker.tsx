@@ -286,17 +286,21 @@ export default function HabitTracker() {
     return { quarterWeeks: weeks, quarterStart: start, quarterEnd: end };
   }, [currentQuarter]);
   
+  // Initialize chart member selections only if they're empty and we have a selected member
+  const currentProgressMembers = selectedProgressMembers.length > 0 ? selectedProgressMembers : (selectedMemberId ? [selectedMemberId] : []);
+  const currentAttendanceMembers = selectedAttendanceMembers.length > 0 ? selectedAttendanceMembers : (selectedMemberId ? [selectedMemberId] : []);
+  
   // Fetch habit completions for selected chart members for the entire quarter (for progress chart)
   const { data: allMembersQuarterData = [], isLoading: quarterCompletionsLoading } = useQuery<any[]>({
-    queryKey: ["/api/pods", selectedPodId, "quarter-progress", currentQuarter, selectedProgressMembers],
+    queryKey: ["/api/pods", selectedPodId, "quarter-progress", currentQuarter, currentProgressMembers],
     queryFn: async () => {
-      if (!podMembers.length || selectedProgressMembers.length === 0) return [];
+      if (!podMembers.length || currentProgressMembers.length === 0) return [];
       
       const startDate = quarterStart.toISOString().split('T')[0];
       const endDate = quarterEnd.toISOString().split('T')[0];
       
       // Fetch data only for selected progress members
-      const selectedMembers = podMembers.filter(member => selectedProgressMembers.includes(member.id));
+      const selectedMembers = podMembers.filter(member => currentProgressMembers.includes(member.id));
       const memberDataPromises = selectedMembers.map(async (member) => {
         const [habitsResponse, completionsResponse] = await Promise.all([
           fetch(`/api/pods/${selectedPodId}/members/${member.id}/habits`, {
@@ -323,7 +327,7 @@ export default function HabitTracker() {
       
       return await Promise.all(memberDataPromises);
     },
-    enabled: isAuthenticated && !!selectedPodId && podMembers.length > 0 && selectedProgressMembers.length > 0,
+    enabled: isAuthenticated && !!selectedPodId && podMembers.length > 0 && currentProgressMembers.length > 0,
   });
 
   // Fetch habit completions for the current week (for weekly view)
@@ -400,10 +404,7 @@ export default function HabitTracker() {
       return response.json();
     },
     enabled: isAuthenticated && !!selectedPodId,
-    refetchInterval: (data) => {
-      // Only poll when timer is running, otherwise check every 5 seconds
-      return data?.data?.status === 'running' ? 1000 : 5000;
-    },
+    refetchInterval: 5000, // Check every 5 seconds
   });
 
   // Fetch weekly attendance for pod members (current week only)
@@ -461,12 +462,14 @@ export default function HabitTracker() {
     if (pods.length > 0 && !selectedPodId) {
       setSelectedPodId(pods[0].id);
     }
-  }, [pods, selectedPodId]);
+  }, [pods.length, selectedPodId]);
 
   // Reset member selection when pod changes
   useEffect(() => {
     if (selectedPodId) {
       setSelectedMemberId("");
+      setSelectedProgressMembers([]);
+      setSelectedAttendanceMembers([]);
     }
   }, [selectedPodId]);
 
@@ -477,17 +480,7 @@ export default function HabitTracker() {
       const selectedId = currentUserMember?.id || podMembers[0].id;
       setSelectedMemberId(selectedId);
     }
-  }, [podMembers, selectedMemberId, user]);
-
-  // Initialize default chart selections when member is selected
-  useEffect(() => {
-    if (selectedMemberId && selectedProgressMembers.length === 0) {
-      setSelectedProgressMembers([selectedMemberId]);
-    }
-    if (selectedMemberId && selectedAttendanceMembers.length === 0) {
-      setSelectedAttendanceMembers([selectedMemberId]);
-    }
-  }, [selectedMemberId]);
+  }, [podMembers.length, selectedMemberId, user?.id]);
 
   // Set editing state when weekly notes load or selectedMemberId changes
   useEffect(() => {
@@ -1309,7 +1302,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                           {/* Member Selection for Chart */}
                           <MemberSelector
                             members={podMembers}
-                            selectedMembers={selectedProgressMembers}
+                            selectedMembers={currentProgressMembers}
                             onSelectionChange={setSelectedProgressMembers}
                             label="Show:"
                           />
@@ -1364,30 +1357,46 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                 });
                                 
                                 // If current week is not in chart, add it
-                                if (!isCurrentWeekInChart) {
+                                if (!isCurrentWeekInChart && selectedMemberId && allMembersQuarterData.length > 0) {
                                   const currentWeekData: any = {
                                     week: 'Current',
                                     date: weekRange.start,
                                     isCurrentWeek: true
                                   };
                                   
-                                  // Calculate current week data using the same logic as main weekly progress
+                                  // For current week, use the stats from the main weekly progress calculation
+                                  if (stats && stats.overallPercentage !== undefined) {
+                                    // Find the current member in pod members and add their percentage
+                                    const currentMember = podMembers.find(m => m.id === selectedMemberId);
+                                    if (currentMember) {
+                                      currentWeekData[currentMember.displayName] = stats.overallPercentage;
+                                      console.log('Added current week to chart:', {
+                                        week: 'Current',
+                                        date: weekRange.start,
+                                        memberName: currentMember.displayName,
+                                        percentage: stats.overallPercentage
+                                      });
+                                    }
+                                  }
+                                  
+                                  // Also add other selected members if they exist in quarter data
                                   allMembersQuarterData.forEach((memberData) => {
                                     const { member, habits: memberHabits, completions: memberCompletions } = memberData;
-                                    
-                                    // Filter completions for current week
-                                    const weekCompletions = memberCompletions.filter((completion: any) => {
-                                      const completionDate = new Date(completion.date);
-                                      return completionDate >= currentWeekStart && 
-                                             completionDate <= currentWeekEnd && 
-                                             completion.completed;
-                                    });
-                                    
-                                    const totalCompleted = weekCompletions.length;
-                                    const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
-                                    const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
-                                    
-                                    currentWeekData[member.displayName] = overallCompletionRate;
+                                    if (member.id !== selectedMemberId) { // Skip current member as we already added them
+                                      // Filter completions for current week
+                                      const weekCompletions = memberCompletions.filter((completion: any) => {
+                                        const completionDate = new Date(completion.date);
+                                        return completionDate >= currentWeekStart && 
+                                               completionDate <= currentWeekEnd && 
+                                               completion.completed;
+                                      });
+                                      
+                                      const totalCompleted = weekCompletions.length;
+                                      const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
+                                      const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
+                                      
+                                      currentWeekData[member.displayName] = overallCompletionRate;
+                                    }
                                   });
                                   
                                   // Insert current week at appropriate position based on date
@@ -1694,7 +1703,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                           };
                           
                           // Calculate attendance rate for each selected pod member
-                          selectedAttendanceMembers.forEach((memberId) => {
+                          currentAttendanceMembers.forEach((memberId) => {
                             const member = podMembers.find(m => m.id === memberId);
                             if (member) {
                               const memberAttendance = quarterlyAttendanceData.find(
@@ -1729,7 +1738,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                 <div className="bg-white p-3 border rounded shadow-lg text-xs">
                                   <p className="font-medium mb-1">{label}</p>
                                   <p className="text-slate-500 mb-2">{new Date(data.date).toLocaleDateString()}</p>
-                                  {selectedAttendanceMembers.map((memberId) => {
+                                  {currentAttendanceMembers.map((memberId) => {
                                     const member = podMembers.find(m => m.id === memberId);
                                     if (!member) return null;
                                     const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
@@ -1748,7 +1757,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                           }}
                         />
                         {/* Render a bar for each selected pod member */}
-                        {selectedAttendanceMembers.map((memberId) => {
+                        {currentAttendanceMembers.map((memberId) => {
                           const member = podMembers.find(m => m.id === memberId);
                           if (!member) return null;
                           const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
@@ -1769,7 +1778,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                   
                   {/* Attendance Legend */}
                   <div className="flex flex-wrap gap-2 mt-2">
-                    {selectedAttendanceMembers.map((memberId) => {
+                    {currentAttendanceMembers.map((memberId) => {
                       const member = podMembers.find(m => m.id === memberId);
                       if (!member) return null;
                       const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
@@ -1792,7 +1801,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                     <span className="text-xs text-slate-600 font-medium">Show members in chart:</span>
                     <div className="flex flex-wrap gap-1">
                       {podMembers.map((member) => {
-                        const isSelected = selectedAttendanceMembers.includes(member.id);
+                        const isSelected = currentAttendanceMembers.includes(member.id);
                         const memberColors = ['#4f46e5', '#059669', '#dc2626', '#9333ea', '#ea580c'];
                         const colorIndex = podMembers.findIndex(m => m.id === member.id);
                         return (
