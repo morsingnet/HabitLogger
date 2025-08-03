@@ -1355,11 +1355,25 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                 const currentWeekStart = new Date(weekRange.start);
                                 const currentWeekEnd = new Date(weekRange.end);
                                 
-                                const isCurrentWeekInChart = quarterWeeks.some(qWeek => {
+                                let currentWeekIndex = -1;
+                                const isCurrentWeekInChart = quarterWeeks.some((qWeek, index) => {
                                   const qWeekEnd = new Date(qWeek);
                                   qWeekEnd.setDate(qWeekEnd.getDate() + 6);
-                                  return Math.abs(qWeek.getTime() - currentWeekStart.getTime()) < 24 * 60 * 60 * 1000;
+                                  const isMatch = Math.abs(qWeek.getTime() - currentWeekStart.getTime()) < 24 * 60 * 60 * 1000;
+                                  if (isMatch) {
+                                    currentWeekIndex = index;
+                                  }
+                                  return isMatch;
                                 });
+                                
+                                // If current week is in chart, update it with correct percentage from main stats
+                                if (isCurrentWeekInChart && currentWeekIndex >= 0 && selectedMemberId && stats) {
+                                  const currentMember = podMembers.find(m => m.id === selectedMemberId);
+                                  if (currentMember && stats.overallPercentage !== undefined) {
+                                    chartData[currentWeekIndex][currentMember.displayName] = stats.overallPercentage;
+                                    chartData[currentWeekIndex].isCurrentWeek = true;
+                                  }
+                                }
                                 
                                 // If current week is not in chart, add it
                                 if (!isCurrentWeekInChart && selectedMemberId && allMembersQuarterData.length > 0 && stats) {
@@ -1406,32 +1420,6 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                   chartData.splice(insertIndex, 0, currentWeekData);
                                 }
                                 
-                                // DEBUG: Print chart data to see Week 5 values
-                                console.log('=== CHART DATA DEBUG ===');
-                                console.log('Complete chart data:', chartData);
-                                console.log('Chart data length:', chartData.length);
-                                
-                                // Find and log Week 5 specifically
-                                const week5Data = chartData.find(data => data.week === 'W5');
-                                if (week5Data) {
-                                  console.log('Week 5 data found:', week5Data);
-                                  Object.keys(week5Data).forEach(key => {
-                                    if (key !== 'week' && key !== 'date' && key !== 'isCurrentWeek') {
-                                      console.log(`Week 5 - ${key}: ${week5Data[key]}%`);
-                                    }
-                                  });
-                                } else {
-                                  console.log('Week 5 data NOT found in chart');
-                                }
-                                
-                                // Log current week info
-                                console.log('Current week range:', weekRange);
-                                console.log('Current week start date:', weekRange.start);
-                                console.log('Is current week in chart?', isCurrentWeekInChart);
-                                console.log('Selected member ID:', selectedMemberId);
-                                console.log('Main stats:', stats);
-                                console.log('Main stats overall percentage:', stats?.overallPercentage);
-                                console.log('=== END CHART DATA DEBUG ===');
                                 
                                 return chartData;
                               })()}
