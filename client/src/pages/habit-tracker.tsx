@@ -723,7 +723,7 @@ ${data.dailyNotes.map((note: any) =>
 
 WEEKLY SUMMARY:
 • Total Habits: ${data.summary.totalHabits}
-• Total Completions: ${data.summary.totalCompletions}/${data.summary.totalPossible}
+• Total Completions: ${data.summary.totalCompletions}/${data.summary.totalTarget}
 • Overall Completion Rate: ${data.summary.overallCompletionRate}%
 
 This data is ready for analysis by ChatGPT to provide insights on habit patterns, consistency, and recommendations for improvement.
