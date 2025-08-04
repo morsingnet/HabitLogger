@@ -35,7 +35,7 @@ import {
   type InsertWeeklyNotes
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, gte, lte, inArray } from "drizzle-orm";
+import { eq, and, gte, lte, inArray, sql } from "drizzle-orm";
 
 // Interface for storage operations
 export interface IStorage {
@@ -88,6 +88,10 @@ export interface IStorage {
   // Weekly notes operations
   getWeeklyNotes(podMemberId: string, weekStartDate: string): Promise<WeeklyNotes | undefined>;
   upsertWeeklyNotes(notes: InsertWeeklyNotes): Promise<WeeklyNotes>;
+  
+  // Admin operations
+  getAllPods(): Promise<(Pod & { owner: User, memberCount: number })[]>;
+  isUserAdmin(userId: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -183,6 +187,7 @@ export class DatabaseStorage implements IStorage {
           firstName: users.firstName,
           lastName: users.lastName,
           profileImageUrl: users.profileImageUrl,
+          isAdmin: users.isAdmin,
           createdAt: users.createdAt,
           updatedAt: users.updatedAt,
         }
@@ -496,6 +501,56 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     return result;
+  }
+
+  // Admin operations
+  async getAllPods(): Promise<(Pod & { owner: User, memberCount: number })[]> {
+    const results = await db
+      .select({
+        id: pods.id,
+        name: pods.name,
+        ownerId: pods.ownerId,
+        createdAt: pods.createdAt,
+        updatedAt: pods.updatedAt,
+        owner: {
+          id: users.id,
+          email: users.email,
+          firstName: users.firstName,
+          lastName: users.lastName,
+          profileImageUrl: users.profileImageUrl,
+          isAdmin: users.isAdmin,
+          createdAt: users.createdAt,
+          updatedAt: users.updatedAt,
+        }
+      })
+      .from(pods)
+      .innerJoin(users, eq(users.id, pods.ownerId));
+
+    // Get member counts for each pod
+    const podIds = results.map(p => p.id);
+    const memberCounts = await db
+      .select({
+        podId: podMembers.podId,
+        count: sql<number>`count(*)::int`
+      })
+      .from(podMembers)
+      .where(inArray(podMembers.podId, podIds))
+      .groupBy(podMembers.podId);
+
+    const memberCountMap = memberCounts.reduce((acc, mc) => {
+      acc[mc.podId] = mc.count;
+      return acc;
+    }, {} as Record<string, number>);
+
+    return results.map(pod => ({
+      ...pod,
+      memberCount: memberCountMap[pod.id] || 0
+    }));
+  }
+
+  async isUserAdmin(userId: string): Promise<boolean> {
+    const user = await this.getUser(userId);
+    return user?.isAdmin || false;
   }
 }
 

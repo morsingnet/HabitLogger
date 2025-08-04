@@ -659,6 +659,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Admin routes
+  app.get("/api/admin/pods", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      
+      // Check if user is admin
+      const isAdmin = await storage.isUserAdmin(userId);
+      if (!isAdmin) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      
+      const allPods = await storage.getAllPods();
+      res.json(allPods);
+    } catch (error) {
+      console.error("Error fetching all pods for admin:", error);
+      res.status(500).json({ message: "Failed to fetch all pods" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

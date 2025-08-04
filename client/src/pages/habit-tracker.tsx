@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
-import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users, Target, Clock, Play, Pause, Square, TrendingUp, UserCheck, Minus, ChevronDown, ChevronUp } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users, Target, Clock, Play, Pause, Square, TrendingUp, UserCheck, Minus, ChevronDown, ChevronUp, Crown } from "lucide-react";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -467,7 +467,7 @@ export default function HabitTracker() {
     if (pods.length > 0 && !selectedPodId) {
       setSelectedPodId(pods[0].id);
     }
-  }, [pods.length, selectedPodId]);
+  }, [pods, selectedPodId]);
 
   // Reset member selection when pod changes
   useEffect(() => {
@@ -480,12 +480,12 @@ export default function HabitTracker() {
 
   // Auto-select member when pod members load
   useEffect(() => {
-    if (podMembers.length > 0 && !selectedMemberId && user) {
+    if (podMembers.length > 0 && !selectedMemberId && user?.id) {
       const currentUserMember = podMembers.find(member => member.userId === user.id);
       const selectedId = currentUserMember?.id || podMembers[0].id;
       setSelectedMemberId(selectedId);
     }
-  }, [podMembers.length, selectedMemberId, user?.id]);
+  }, [podMembers, selectedMemberId, user?.id]);
 
   // Set editing state when weekly notes load or selectedMemberId changes
   useEffect(() => {
@@ -1196,6 +1196,17 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                 <Download className="w-4 h-4" />
                 <span>Export for ChatGPT</span>
               </Button>
+              
+              {user?.isAdmin && (
+                <Button 
+                  onClick={() => window.location.href = '/admin'}
+                  variant="outline"
+                  className="text-sm flex items-center space-x-2 border-yellow-300 text-yellow-700 hover:bg-yellow-50"
+                >
+                  <Crown className="w-4 h-4" />
+                  <span>Admin</span>
+                </Button>
+              )}
               
               <Button 
                 onClick={() => window.location.href = '/api/logout'}
