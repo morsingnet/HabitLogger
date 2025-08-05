@@ -1371,6 +1371,21 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                     const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
                                     const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
                                     
+                                    // Debug quarterly weeks calculation for week 6 (index 5)
+                                    if (index === 5 && member.displayName === 'Christian') {
+                                      console.log(`Week 6 quarterly calculation for ${member.displayName}:`, {
+                                        weekIndex: index + 1,
+                                        weekStart: weekStart.toISOString().split('T')[0],
+                                        weekEnd: weekEnd.toISOString().split('T')[0],
+                                        totalCompleted,
+                                        totalTarget,
+                                        overallCompletionRate,
+                                        weekCompletionsCount: weekCompletions.length,
+                                        memberCompletionsTotal: memberCompletions.length,
+                                        memberHabitsCount: memberHabits.length
+                                      });
+                                    }
+                                    
                                     weekData[member.displayName] = overallCompletionRate;
                                   });
                                   
