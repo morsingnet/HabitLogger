@@ -100,23 +100,13 @@ function PodMembersRow({
       if (!response.ok) {
         throw new Error('Failed to fetch pod members');
       }
-      const data = await response.json();
-      console.log('Actual member data response:', data);
-      return data;
+      return response.json();
     },
     enabled: canModify === true,
     staleTime: 0,
   });
 
-  // Debug logging
-  React.useEffect(() => {
-    console.log('Query key:', [`/api/admin/pods/${pod.id}/members`]);
-    console.log('Can modify:', canModify);
-    if (members && members.length > 0) {
-      console.log('Pod members data:', members);
-      console.log('First member structure:', members[0]);
-    }
-  }, [members, pod.id, canModify]);
+
 
   const handleAddMember = () => {
     if (newMemberUserId && newMemberDisplayName.trim()) {
@@ -690,106 +680,105 @@ export default function AdminPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {sortedPods.map((pod) => (
-                    <React.Fragment key={pod.id}>
-                      <TableRow className="cursor-pointer hover:bg-muted/50">
-                        <TableCell className="font-medium">
-                          <div className="flex items-center gap-2">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => togglePodExpansion(pod.id)}
-                              className="p-0 h-auto hover:bg-transparent"
-                            >
-                              {expandedPods.has(pod.id) ? (
-                                <ChevronDown className="h-4 w-4" />
-                              ) : (
-                                <ChevronRight className="h-4 w-4" />
-                              )}
-                            </Button>
-                            {pod.name}
-                            {pod.owner.isAdmin && (
-                              <Badge variant="secondary" className="text-xs">
-                                <Crown className="h-3 w-3 mr-1" />
-                                Admin Owner
-                              </Badge>
-                            )}
-                            {!pod.owner.isAdmin && (
-                              <Badge variant="outline" className="text-xs">
-                                Owner
-                              </Badge>
-                            )}
-                          </div>
-                        </TableCell>
-                      
-                      <TableCell>
+                  {sortedPods.map((pod) => [
+                    <TableRow key={`${pod.id}-main`} className="cursor-pointer hover:bg-muted/50">
+                      <TableCell className="font-medium">
                         <div className="flex items-center gap-2">
-                          {pod.owner.profileImageUrl ? (
-                            <img
-                              src={pod.owner.profileImageUrl}
-                              alt={`${pod.owner.firstName} ${pod.owner.lastName}`}
-                              className="h-6 w-6 rounded-full"
-                            />
-                          ) : (
-                            <div className="h-6 w-6 rounded-full bg-gray-300 dark:bg-gray-600" />
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => togglePodExpansion(pod.id)}
+                            className="p-0 h-auto hover:bg-transparent"
+                          >
+                            {expandedPods.has(pod.id) ? (
+                              <ChevronDown className="h-4 w-4" />
+                            ) : (
+                              <ChevronRight className="h-4 w-4" />
+                            )}
+                          </Button>
+                          {pod.name}
+                          {pod.owner.isAdmin && (
+                            <Badge variant="secondary" className="text-xs">
+                              <Crown className="h-3 w-3 mr-1" />
+                              Admin Owner
+                            </Badge>
                           )}
-                          <div className="flex flex-col">
-                            <span className="text-sm font-medium">
-                              {pod.owner.firstName} {pod.owner.lastName}
-                            </span>
-                            <span className="text-xs text-gray-500 flex items-center gap-1">
-                              <Mail className="h-3 w-3" />
-                              {pod.owner.email}
-                            </span>
-                          </div>
+                          {!pod.owner.isAdmin && (
+                            <Badge variant="outline" className="text-xs">
+                              Owner
+                            </Badge>
+                          )}
                         </div>
                       </TableCell>
-                      
-                      <TableCell>
-                        <Badge variant="outline">{pod.memberCount} members</Badge>
-                      </TableCell>
-                      
-                      <TableCell className="text-sm text-gray-500">
-                        {format(new Date(pod.createdAt), 'MMM dd, yyyy')}
-                      </TableCell>
-                      
-                      <TableCell className="text-sm text-gray-500">
-                        {format(new Date(pod.updatedAt), 'MMM dd, yyyy')}
-                      </TableCell>
-                      
-                      <TableCell className="text-right">
-                        {canUserModifyPod(pod) ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleDeletePod(pod.id, pod.name)}
-                            className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-gray-400">No access</span>
-                        )}
-                      </TableCell>
-                    </TableRow>
                     
-                    {/* Expanded pod members row */}
-                    {expandedPods.has(pod.id) && (
-                      <PodMembersRow 
-                        pod={pod} 
-                        canModify={canUserModifyPod(pod) || false}
-                        allUsers={allUsers}
-                        onRemoveMember={handleRemoveMember}
-                        onAddMember={(podId, userIdToAdd, displayName) => {
-                          setSelectedPodForAssignment(podId);
-                          setSelectedUser(userIdToAdd);
-                          setDisplayName(displayName);
-                          addUserToPodMutation.mutate({ podId, userIdToAdd, displayName });
-                        }}
-                      />
-                    )}
-                  </React.Fragment>
-                ))}
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        {pod.owner.profileImageUrl ? (
+                          <img
+                            src={pod.owner.profileImageUrl}
+                            alt={`${pod.owner.firstName} ${pod.owner.lastName}`}
+                            className="h-6 w-6 rounded-full"
+                          />
+                        ) : (
+                          <div className="h-6 w-6 rounded-full bg-gray-300 dark:bg-gray-600" />
+                        )}
+                        <div className="flex flex-col">
+                          <span className="text-sm font-medium">
+                            {pod.owner.firstName} {pod.owner.lastName}
+                          </span>
+                          <span className="text-xs text-gray-500 flex items-center gap-1">
+                            <Mail className="h-3 w-3" />
+                            {pod.owner.email}
+                          </span>
+                        </div>
+                      </div>
+                    </TableCell>
+                    
+                    <TableCell>
+                      <Badge variant="outline">{pod.memberCount} members</Badge>
+                    </TableCell>
+                    
+                    <TableCell className="text-sm text-gray-500">
+                      {format(new Date(pod.createdAt), 'MMM dd, yyyy')}
+                    </TableCell>
+                    
+                    <TableCell className="text-sm text-gray-500">
+                      {format(new Date(pod.updatedAt), 'MMM dd, yyyy')}
+                    </TableCell>
+                    
+                    <TableCell className="text-right">
+                      {canUserModifyPod(pod) ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleDeletePod(pod.id, pod.name)}
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-gray-400">No access</span>
+                      )}
+                    </TableCell>
+                  </TableRow>,
+                  
+                  /* Expanded pod members row */
+                  expandedPods.has(pod.id) && (
+                    <PodMembersRow 
+                      key={`${pod.id}-members`}
+                      pod={pod} 
+                      canModify={canUserModifyPod(pod) || false}
+                      allUsers={allUsers}
+                      onRemoveMember={handleRemoveMember}
+                      onAddMember={(podId, userIdToAdd, displayName) => {
+                        setSelectedPodForAssignment(podId);
+                        setSelectedUser(userIdToAdd);
+                        setDisplayName(displayName);
+                        addUserToPodMutation.mutate({ podId, userIdToAdd, displayName });
+                      }}
+                    />
+                  )
+                ].filter(Boolean))}
                 </TableBody>
               </Table>
             )}
