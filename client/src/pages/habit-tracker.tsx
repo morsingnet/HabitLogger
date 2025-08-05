@@ -1112,6 +1112,15 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
     const totalTarget = habits.reduce((sum, habit) => sum + (habit.weeklyTarget || 7), 0);
     const overallPercentage = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
     
+    // Debug main stats calculation
+    console.log(`Main stats calculation:`, {
+      totalCompleted,
+      totalTarget,
+      overallPercentage,
+      completionsLength: completions.length,
+      habitsCount: habits.length
+    });
+    
     // Calculate streak (simplified - consecutive days with at least one habit completed)
     let streak = 0;
     for (let i = weekDates.length - 1; i >= 0; i--) {
