@@ -1389,10 +1389,37 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                     isCurrentWeek: true
                                   };
                                   
-                                  // This was causing week 5 to show different percentages when navigating
+                                  // Calculate current week using same method as chart for consistency
                                   const currentMember = podMembers.find(m => m.id === selectedMemberId);
-                                  if (currentMember && stats.overallPercentage !== undefined) {
-                                    currentWeekData[currentMember.displayName] = stats.overallPercentage;
+                                  if (currentMember) {
+                                    // Find member data for current member
+                                    const currentMemberData = allMembersQuarterData.find(md => md.member.id === selectedMemberId);
+                                    if (currentMemberData) {
+                                      const { habits: memberHabits, completions: memberCompletions } = currentMemberData;
+                                      
+                                      // Filter completions for current week using same logic as chart
+                                      const weekCompletions = memberCompletions.filter((completion: any) => {
+                                        const completionDate = new Date(completion.date);
+                                        return completionDate >= currentWeekStart && 
+                                               completionDate <= currentWeekEnd && 
+                                               completion.completed;
+                                      });
+                                      
+                                      const totalCompleted = weekCompletions.length;
+                                      const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
+                                      const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
+                                      
+                                      // Debug current week calculation
+                                      console.log(`Current week chart calculation for ${currentMember.displayName}:`, {
+                                        totalCompleted,
+                                        totalTarget,
+                                        overallCompletionRate,
+                                        weekStart: currentWeekStart.toISOString().split('T')[0],
+                                        weekEnd: currentWeekEnd.toISOString().split('T')[0]
+                                      });
+                                      
+                                      currentWeekData[currentMember.displayName] = overallCompletionRate;
+                                    }
                                   }
                                   
                                   // Also add other selected members if they exist in quarter data
