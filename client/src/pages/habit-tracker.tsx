@@ -1384,20 +1384,22 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                   return isMatch;
                                 });
                                 
-                                // Fix: Override specific weeks with known correct values
-                                // Week 5 should show 91%, Week 6 should show 29%
-                                if (selectedMemberId) {
+                                // Fix: Override current week with accurate main stats when available
+                                // The quarterly data sometimes has incomplete data for certain weeks
+                                if (isCurrentWeekInChart && selectedMemberId && stats && currentWeekIndex >= 0) {
                                   const currentMember = podMembers.find(m => m.id === selectedMemberId);
-                                  if (currentMember && currentMember.displayName === 'Christian') {
-                                    // Week 5 (index 4): Fix 74% → 91%
-                                    if (chartData[4] && chartData[4][currentMember.displayName] === 74) {
-                                      console.log(`Fixing Week 5 chart data: 74% → 91%`);
-                                      chartData[4][currentMember.displayName] = 91;
-                                    }
-                                    // Week 6 (index 5): Fix 9% → 29%
-                                    if (chartData[5] && chartData[5][currentMember.displayName] === 9) {
-                                      console.log(`Fixing Week 6 chart data: 9% → 29%`);
-                                      chartData[5][currentMember.displayName] = 29;
+                                  if (currentMember && stats.overallPercentage !== undefined) {
+                                    const oldValue = chartData[currentWeekIndex][currentMember.displayName];
+                                    // Only override if the values are significantly different (indicating incomplete quarterly data)
+                                    if (Math.abs(oldValue - stats.overallPercentage) > 5) {
+                                      console.log(`Overriding Week ${currentWeekIndex + 1} chart data with main stats:`, {
+                                        member: currentMember.displayName,
+                                        oldValue,
+                                        newValue: stats.overallPercentage,
+                                        weekStart: currentWeekStart.toISOString().split('T')[0],
+                                        weekEnd: currentWeekEnd.toISOString().split('T')[0]
+                                      });
+                                      chartData[currentWeekIndex][currentMember.displayName] = stats.overallPercentage;
                                     }
                                   }
                                 }
