@@ -778,7 +778,7 @@ export default function AdminPage() {
                       }}
                     />
                   )
-                ].filter(Boolean))}
+                ].filter(Boolean).flat())}
                 </TableBody>
               </Table>
             )}
