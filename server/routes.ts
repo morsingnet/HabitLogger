@@ -69,27 +69,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get habits for the specified pod member
       let habits = await storage.getHabits(memberId);
       
-      // If no habits exist for this member, create default ones
-      if (habits.length === 0) {
-        const defaultHabits = [
-          "Morning Exercise",
-          "Read 30 Minutes", 
-          "Drink 8 Glasses Water",
-          "Meditate 10 Minutes",
-          "No Social Media"
-        ];
-        
-        for (let i = 0; i < defaultHabits.length; i++) {
-          await storage.createHabit({
-            name: defaultHabits[i],
-            podMemberId: memberId,
-            order: i,
-            weeklyTarget: 7
-          });
-        }
-        
-        habits = await storage.getHabits(memberId);
-      }
+      // Return empty habits array - let user create their own habits
+      // No automatic habit creation
       
       res.json(habits);
     } catch (error) {

@@ -496,7 +496,7 @@ export default function HabitTracker() {
       struggledHabits: (weeklyNotes as any)?.struggledHabits || "",
       workedHabits: (weeklyNotes as any)?.workedHabits || ""
     });
-  }, [weeklyNotes, selectedMemberId]);
+  }, [weeklyNotes?.id, selectedMemberId]);
 
   // Set editing state when daily notes load or selectedMemberId changes
   useEffect(() => {
@@ -506,7 +506,7 @@ export default function HabitTracker() {
       notesByDate[note.date] = note.notes || '';
     });
     setEditingDailyNotes(notesByDate);
-  }, [notes, selectedMemberId]);
+  }, [notes.length, selectedMemberId]);
 
   // Update habit mutation
   const updateHabitMutation = useMutation({
