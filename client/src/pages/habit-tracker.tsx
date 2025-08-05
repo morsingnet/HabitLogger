@@ -1377,14 +1377,9 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                   return isMatch;
                                 });
                                 
-                                // If current week is in chart, update it with correct percentage from main stats
-                                if (isCurrentWeekInChart && currentWeekIndex >= 0 && selectedMemberId && stats) {
-                                  const currentMember = podMembers.find(m => m.id === selectedMemberId);
-                                  if (currentMember && stats.overallPercentage !== undefined) {
-                                    chartData[currentWeekIndex][currentMember.displayName] = stats.overallPercentage;
-                                    chartData[currentWeekIndex].isCurrentWeek = true;
-                                  }
-                                }
+                                // Don't override historical percentages with current view stats
+                                // Each week's percentage should be calculated independently and remain fixed
+                                // Disabled the override logic that was causing week 5 to show different percentages
                                 
                                 // If current week is not in chart, add it
                                 if (!isCurrentWeekInChart && selectedMemberId && allMembersQuarterData.length > 0 && stats) {
@@ -1394,7 +1389,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                     isCurrentWeek: true
                                   };
                                   
-                                  // For current week, use the stats from the main weekly progress calculation
+                                  // This was causing week 5 to show different percentages when navigating
                                   const currentMember = podMembers.find(m => m.id === selectedMemberId);
                                   if (currentMember && stats.overallPercentage !== undefined) {
                                     currentWeekData[currentMember.displayName] = stats.overallPercentage;
