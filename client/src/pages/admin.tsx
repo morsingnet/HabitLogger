@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -93,7 +93,7 @@ function PodMembersRow({
   // Fetch members for this pod
   const { data: members = [], isLoading } = useQuery<PodMember[]>({
     queryKey: ['/api/admin/pods', pod.id, 'members'],
-    enabled: canModify,
+    enabled: canModify === true,
   });
 
   const handleAddMember = () => {
@@ -122,7 +122,7 @@ function PodMembersRow({
               {members.map((member) => (
                 <div key={member.id} className="flex items-center justify-between p-2 bg-white dark:bg-gray-800 rounded border">
                   <div className="flex items-center gap-3">
-                    {member.user.profileImageUrl ? (
+                    {member.user?.profileImageUrl ? (
                       <img
                         src={member.user.profileImageUrl}
                         alt={`${member.user.firstName} ${member.user.lastName}`}
@@ -133,9 +133,9 @@ function PodMembersRow({
                     )}
                     <div>
                       <div className="font-medium text-sm">{member.displayName}</div>
-                      <div className="text-xs text-gray-500">{member.user.email}</div>
+                      <div className="text-xs text-gray-500">{member.user?.email || 'No email'}</div>
                     </div>
-                    {member.user.isAdmin && (
+                    {member.user?.isAdmin && (
                       <Badge variant="secondary" className="text-xs">Admin</Badge>
                     )}
                   </div>
@@ -669,8 +669,8 @@ export default function AdminPage() {
                 </TableHeader>
                 <TableBody>
                   {sortedPods.map((pod) => (
-                    <>
-                      <TableRow key={pod.id} className="cursor-pointer hover:bg-muted/50">
+                    <React.Fragment key={pod.id}>
+                      <TableRow className="cursor-pointer hover:bg-muted/50">
                         <TableCell className="font-medium">
                           <div className="flex items-center gap-2">
                             <Button
@@ -755,7 +755,7 @@ export default function AdminPage() {
                     {expandedPods.has(pod.id) && (
                       <PodMembersRow 
                         pod={pod} 
-                        canModify={canUserModifyPod(pod)}
+                        canModify={canUserModifyPod(pod) || false}
                         allUsers={allUsers}
                         onRemoveMember={handleRemoveMember}
                         onAddMember={(podId, userIdToAdd, displayName) => {
@@ -766,7 +766,7 @@ export default function AdminPage() {
                         }}
                       />
                     )}
-                  </>
+                  </React.Fragment>
                   ))}
                 </TableBody>
               </Table>

@@ -616,23 +616,38 @@ export class DatabaseStorage implements IStorage {
         userId: podMembers.userId,
         displayName: podMembers.displayName,
         joinedAt: podMembers.joinedAt,
-        user: {
-          id: users.id,
-          email: users.email,
-          firstName: users.firstName,
-          lastName: users.lastName,
-          profileImageUrl: users.profileImageUrl,
-          isAdmin: users.isAdmin,
-          createdAt: users.createdAt,
-          updatedAt: users.updatedAt,
-        }
+        // User info
+        userEmail: users.email,
+        userFirstName: users.firstName,
+        userLastName: users.lastName,
+        userProfileImageUrl: users.profileImageUrl,
+        userIsAdmin: users.isAdmin,
+        userCreatedAt: users.createdAt,
+        userUpdatedAt: users.updatedAt,
       })
       .from(podMembers)
       .innerJoin(users, eq(users.id, podMembers.userId))
       .where(eq(podMembers.podId, podId))
       .orderBy(podMembers.joinedAt);
 
-    return members;
+    // Transform the flat structure to nested
+    return members.map(member => ({
+      id: member.id,
+      podId: member.podId,
+      userId: member.userId,
+      displayName: member.displayName,
+      joinedAt: member.joinedAt,
+      user: {
+        id: member.userId,
+        email: member.userEmail,
+        firstName: member.userFirstName,
+        lastName: member.userLastName,
+        profileImageUrl: member.userProfileImageUrl,
+        isAdmin: member.userIsAdmin,
+        createdAt: member.userCreatedAt,
+        updatedAt: member.userUpdatedAt,
+      }
+    }));
   }
 }
 
