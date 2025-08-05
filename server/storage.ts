@@ -607,6 +607,33 @@ export class DatabaseStorage implements IStorage {
     
     return pod.length > 0 && pod[0].ownerId === userId;
   }
+
+  async getPodMembersWithUserInfo(podId: string): Promise<Array<PodMember & { user: User }>> {
+    const members = await db
+      .select({
+        id: podMembers.id,
+        podId: podMembers.podId,
+        userId: podMembers.userId,
+        displayName: podMembers.displayName,
+        joinedAt: podMembers.joinedAt,
+        user: {
+          id: users.id,
+          email: users.email,
+          firstName: users.firstName,
+          lastName: users.lastName,
+          profileImageUrl: users.profileImageUrl,
+          isAdmin: users.isAdmin,
+          createdAt: users.createdAt,
+          updatedAt: users.updatedAt,
+        }
+      })
+      .from(podMembers)
+      .innerJoin(users, eq(users.id, podMembers.userId))
+      .where(eq(podMembers.podId, podId))
+      .orderBy(podMembers.joinedAt);
+
+    return members;
+  }
 }
 
 export const storage = new DatabaseStorage();

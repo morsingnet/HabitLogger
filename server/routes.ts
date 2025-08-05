@@ -678,6 +678,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get pod members (admin or pod owner only)
+  app.get("/api/admin/pods/:podId/members", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const podId = req.params.podId;
+      
+      // Check if user can modify this pod (admin or pod owner)
+      const canModify = await storage.canUserModifyPod(userId, podId);
+      if (!canModify) {
+        return res.status(403).json({ message: "Only pod owners and admins can view members" });
+      }
+      
+      const members = await storage.getPodMembersWithUserInfo(podId);
+      res.json(members);
+    } catch (error) {
+      console.error("Error fetching pod members:", error);
+      res.status(500).json({ message: "Failed to fetch pod members" });
+    }
+  });
+
   // Add user to pod (admin or pod owner only)
   app.post("/api/admin/pods/:podId/members", isAuthenticated, async (req: any, res) => {
     try {

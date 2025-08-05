@@ -29,7 +29,7 @@ import {
 } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Users, Calendar, Crown, Mail, UserPlus, Trash2, AlertTriangle } from 'lucide-react';
+import { Users, Calendar, Crown, Mail, UserPlus, Trash2, AlertTriangle, ChevronDown, ChevronRight, X } from 'lucide-react';
 import { format } from 'date-fns';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
@@ -70,6 +70,129 @@ interface PodMember {
   userId: string;
   displayName: string;
   joinedAt: string;
+  user: AdminUser;
+}
+
+// Component for displaying pod members in expanded row
+function PodMembersRow({ 
+  pod, 
+  canModify, 
+  allUsers, 
+  onRemoveMember, 
+  onAddMember 
+}: {
+  pod: AdminPod;
+  canModify: boolean;
+  allUsers: AdminUser[];
+  onRemoveMember: (podId: string, memberId: string, memberName: string) => void;
+  onAddMember: (podId: string, userIdToAdd: string, displayName: string) => void;
+}) {
+  const [newMemberUserId, setNewMemberUserId] = useState('');
+  const [newMemberDisplayName, setNewMemberDisplayName] = useState('');
+  
+  // Fetch members for this pod
+  const { data: members = [], isLoading } = useQuery<PodMember[]>({
+    queryKey: ['/api/admin/pods', pod.id, 'members'],
+    enabled: canModify,
+  });
+
+  const handleAddMember = () => {
+    if (newMemberUserId && newMemberDisplayName.trim()) {
+      onAddMember(pod.id, newMemberUserId, newMemberDisplayName.trim());
+      setNewMemberUserId('');
+      setNewMemberDisplayName('');
+    }
+  };
+
+  // Get available users (not already in this pod)
+  const availableUsers = allUsers.filter(user => 
+    !members.some(member => member.userId === user.id)
+  );
+
+  return (
+    <TableRow className="bg-muted/20">
+      <TableCell colSpan={6} className="p-4">
+        <div className="space-y-4">
+          <h4 className="font-semibold text-sm">Pod Members ({members.length}/5)</h4>
+          
+          {isLoading ? (
+            <div className="text-sm text-gray-500">Loading members...</div>
+          ) : (
+            <div className="space-y-2">
+              {members.map((member) => (
+                <div key={member.id} className="flex items-center justify-between p-2 bg-white dark:bg-gray-800 rounded border">
+                  <div className="flex items-center gap-3">
+                    {member.user.profileImageUrl ? (
+                      <img
+                        src={member.user.profileImageUrl}
+                        alt={`${member.user.firstName} ${member.user.lastName}`}
+                        className="h-8 w-8 rounded-full"
+                      />
+                    ) : (
+                      <div className="h-8 w-8 rounded-full bg-gray-300 dark:bg-gray-600" />
+                    )}
+                    <div>
+                      <div className="font-medium text-sm">{member.displayName}</div>
+                      <div className="text-xs text-gray-500">{member.user.email}</div>
+                    </div>
+                    {member.user.isAdmin && (
+                      <Badge variant="secondary" className="text-xs">Admin</Badge>
+                    )}
+                  </div>
+                  
+                  {canModify && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onRemoveMember(pod.id, member.id, member.displayName)}
+                      className="text-red-600 hover:text-red-700"
+                    >
+                      <X className="h-3 w-3" />
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          
+          {canModify && members.length < 5 && availableUsers.length > 0 && (
+            <div className="border-t pt-4">
+              <h5 className="font-medium text-sm mb-2">Add New Member</h5>
+              <div className="flex gap-2">
+                <Select value={newMemberUserId} onValueChange={setNewMemberUserId}>
+                  <SelectTrigger className="flex-1">
+                    <SelectValue placeholder="Select user" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availableUsers.map((user) => (
+                      <SelectItem key={user.id} value={user.id}>
+                        {user.firstName} {user.lastName} ({user.email})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                
+                <Input
+                  placeholder="Display name"
+                  value={newMemberDisplayName}
+                  onChange={(e) => setNewMemberDisplayName(e.target.value)}
+                  className="flex-1"
+                />
+                
+                <Button 
+                  onClick={handleAddMember}
+                  disabled={!newMemberUserId || !newMemberDisplayName.trim()}
+                  size="sm"
+                >
+                  <UserPlus className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </TableCell>
+    </TableRow>
+  );
 }
 
 export default function AdminPage() {
@@ -81,6 +204,9 @@ export default function AdminPage() {
   const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false);
   const [podToDelete, setPodToDelete] = useState<string>('');
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [expandedPods, setExpandedPods] = useState<Set<string>>(new Set());
+  const [memberToRemove, setMemberToRemove] = useState<{ podId: string; memberId: string; memberName: string } | null>(null);
+  const [isRemoveMemberDialogOpen, setIsRemoveMemberDialogOpen] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   
@@ -199,6 +325,34 @@ export default function AdminPage() {
   // Check if user can modify a specific pod (admin or pod owner)
   const canUserModifyPod = (pod: any) => {
     return isCurrentUserAdmin || (user && pod.owner.id === user.id);
+  };
+
+  // Toggle pod expansion
+  const togglePodExpansion = (podId: string) => {
+    const newExpanded = new Set(expandedPods);
+    if (newExpanded.has(podId)) {
+      newExpanded.delete(podId);
+    } else {
+      newExpanded.add(podId);
+    }
+    setExpandedPods(newExpanded);
+  };
+
+  // Handle remove member
+  const handleRemoveMember = (podId: string, memberId: string, memberName: string) => {
+    setMemberToRemove({ podId, memberId, memberName });
+    setIsRemoveMemberDialogOpen(true);
+  };
+
+  const confirmRemoveMember = () => {
+    if (memberToRemove) {
+      removeUserFromPodMutation.mutate({
+        podId: memberToRemove.podId,
+        memberId: memberToRemove.memberId,
+      });
+      setIsRemoveMemberDialogOpen(false);
+      setMemberToRemove(null);
+    }
   };
 
   const confirmDeletePod = () => {
@@ -515,23 +669,36 @@ export default function AdminPage() {
                 </TableHeader>
                 <TableBody>
                   {sortedPods.map((pod) => (
-                    <TableRow key={pod.id}>
-                      <TableCell className="font-medium">
-                        <div className="flex items-center gap-2">
-                          {pod.name}
-                          {pod.owner.isAdmin && (
-                            <Badge variant="secondary" className="text-xs">
-                              <Crown className="h-3 w-3 mr-1" />
-                              Admin Owner
-                            </Badge>
-                          )}
-                          {!pod.owner.isAdmin && (
-                            <Badge variant="outline" className="text-xs">
-                              Owner
-                            </Badge>
-                          )}
-                        </div>
-                      </TableCell>
+                    <>
+                      <TableRow key={pod.id} className="cursor-pointer hover:bg-muted/50">
+                        <TableCell className="font-medium">
+                          <div className="flex items-center gap-2">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => togglePodExpansion(pod.id)}
+                              className="p-0 h-auto hover:bg-transparent"
+                            >
+                              {expandedPods.has(pod.id) ? (
+                                <ChevronDown className="h-4 w-4" />
+                              ) : (
+                                <ChevronRight className="h-4 w-4" />
+                              )}
+                            </Button>
+                            {pod.name}
+                            {pod.owner.isAdmin && (
+                              <Badge variant="secondary" className="text-xs">
+                                <Crown className="h-3 w-3 mr-1" />
+                                Admin Owner
+                              </Badge>
+                            )}
+                            {!pod.owner.isAdmin && (
+                              <Badge variant="outline" className="text-xs">
+                                Owner
+                              </Badge>
+                            )}
+                          </div>
+                        </TableCell>
                       
                       <TableCell>
                         <div className="flex items-center gap-2">
@@ -583,12 +750,171 @@ export default function AdminPage() {
                         )}
                       </TableCell>
                     </TableRow>
+                    
+                    {/* Expanded pod members row */}
+                    {expandedPods.has(pod.id) && (
+                      <PodMembersRow 
+                        pod={pod} 
+                        canModify={canUserModifyPod(pod)}
+                        allUsers={allUsers}
+                        onRemoveMember={handleRemoveMember}
+                        onAddMember={(podId, userIdToAdd, displayName) => {
+                          setSelectedPodForAssignment(podId);
+                          setSelectedUser(userIdToAdd);
+                          setDisplayName(displayName);
+                          addUserToPodMutation.mutate({ podId, userIdToAdd, displayName });
+                        }}
+                      />
+                    )}
+                  </>
                   ))}
                 </TableBody>
               </Table>
             )}
           </CardContent>
         </Card>
+
+        {/* Assign User Dialog */}
+        <Dialog open={isAssignDialogOpen} onOpenChange={setIsAssignDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Assign User to Pod</DialogTitle>
+              <DialogDescription>
+                Add a user to a pod. Each pod can have up to 5 members.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="pod-select">Select Pod</Label>
+                <Select value={selectedPodForAssignment} onValueChange={setSelectedPodForAssignment}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose a pod" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {allPods
+                      .filter(pod => canUserModifyPod(pod) && pod.memberCount < 5)
+                      .map((pod) => (
+                        <SelectItem key={pod.id} value={pod.id}>
+                          {pod.name} ({pod.memberCount}/5 members)
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="user-select">Select User</Label>
+                <Select value={selectedUser} onValueChange={setSelectedUser}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose a user" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {allUsers.map((user) => (
+                      <SelectItem key={user.id} value={user.id}>
+                        {user.firstName} {user.lastName} ({user.email})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="display-name">Display Name</Label>
+                <Input
+                  id="display-name"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="Enter display name for this pod"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setIsAssignDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button 
+                onClick={() => {
+                  if (selectedPodForAssignment && selectedUser && displayName.trim()) {
+                    addUserToPodMutation.mutate({
+                      podId: selectedPodForAssignment,
+                      userIdToAdd: selectedUser,
+                      displayName: displayName.trim(),
+                    });
+                  }
+                }}
+                disabled={!selectedPodForAssignment || !selectedUser || !displayName.trim() || addUserToPodMutation.isPending}
+              >
+                {addUserToPodMutation.isPending ? 'Adding...' : 'Add User'}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Delete Pod Confirmation Dialog */}
+        <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <AlertTriangle className="h-5 w-5 text-red-500" />
+                Delete Pod
+              </DialogTitle>
+              <DialogDescription>
+                This action cannot be undone. This will permanently delete the pod and all its data including:
+                <ul className="list-disc ml-6 mt-2">
+                  <li>All pod members and their associations</li>
+                  <li>All habits and habit completions</li>
+                  <li>All daily notes and quarterly goals</li>
+                  <li>All attendance records</li>
+                </ul>
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setIsDeleteDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button 
+                variant="destructive"
+                onClick={() => {
+                  if (podToDelete) {
+                    deletePodMutation.mutate(podToDelete);
+                  }
+                }}
+                disabled={deletePodMutation.isPending}
+              >
+                {deletePodMutation.isPending ? 'Deleting...' : 'Delete Pod'}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Remove Member Confirmation Dialog */}
+        <Dialog open={isRemoveMemberDialogOpen} onOpenChange={setIsRemoveMemberDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <AlertTriangle className="h-5 w-5 text-orange-500" />
+                Remove Member
+              </DialogTitle>
+              <DialogDescription>
+                Are you sure you want to remove "{memberToRemove?.memberName}" from this pod? 
+                This will remove their access to the pod and all associated data.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setIsRemoveMemberDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button 
+                variant="destructive"
+                onClick={confirmRemoveMember}
+                disabled={removeUserFromPodMutation.isPending}
+              >
+                {removeUserFromPodMutation.isPending ? 'Removing...' : 'Remove Member'}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );
