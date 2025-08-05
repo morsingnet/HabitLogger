@@ -552,6 +552,32 @@ export class DatabaseStorage implements IStorage {
     const user = await this.getUser(userId);
     return user?.isAdmin || false;
   }
+
+  async getAllUsers(): Promise<User[]> {
+    const results = await db
+      .select()
+      .from(users)
+      .orderBy(users.firstName, users.lastName, users.email);
+    return results;
+  }
+
+  async addUserToPod(podId: string, userId: string, displayName: string): Promise<PodMember> {
+    const [member] = await db
+      .insert(podMembers)
+      .values({
+        podId,
+        userId,
+        displayName,
+      })
+      .returning();
+    return member;
+  }
+
+  async removeUserFromPod(memberId: string): Promise<void> {
+    await db
+      .delete(podMembers)
+      .where(eq(podMembers.id, memberId));
+  }
 }
 
 export const storage = new DatabaseStorage();

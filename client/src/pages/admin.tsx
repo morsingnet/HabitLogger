@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -12,8 +12,27 @@ import {
   TableHeader, 
   TableRow 
 } from '@/components/ui/table';
-import { Users, Calendar, Crown, Mail } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Users, Calendar, Crown, Mail, UserPlus, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
+import { apiRequest } from '@/lib/queryClient';
+import { useToast } from '@/hooks/use-toast';
 
 interface AdminPod {
   id: string;
@@ -34,9 +53,34 @@ interface AdminPod {
   memberCount: number;
 }
 
+interface AdminUser {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  profileImageUrl: string;
+  isAdmin: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface PodMember {
+  id: string;
+  podId: string;
+  userId: string;
+  displayName: string;
+  joinedAt: string;
+}
+
 export default function AdminPage() {
   const { user, isAuthenticated, isLoading } = useAuth();
   const [sortBy, setSortBy] = useState<'name' | 'created' | 'members'>('created');
+  const [selectedPodForAssignment, setSelectedPodForAssignment] = useState<string>('');
+  const [selectedUser, setSelectedUser] = useState<string>('');
+  const [displayName, setDisplayName] = useState<string>('');
+  const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   // Fetch all pods (admin only)
   const { data: allPods = [], isLoading: podsLoading, error } = useQuery<AdminPod[]>({
@@ -44,8 +88,82 @@ export default function AdminPage() {
     enabled: isAuthenticated,
   });
 
+  // Fetch all users (admin only)
+  const { data: allUsers = [], isLoading: usersLoading } = useQuery<AdminUser[]>({
+    queryKey: ['/api/admin/users'],
+    enabled: isAuthenticated,
+  });
+
   // Check if current user is admin
   const isAdmin = user?.isAdmin || false;
+
+  // Add user to pod mutation
+  const addUserToPodMutation = useMutation({
+    mutationFn: async ({ podId, userIdToAdd, displayName }: { podId: string; userIdToAdd: string; displayName: string }) => {
+      const response = await apiRequest('POST', `/api/admin/pods/${podId}/members`, {
+        userIdToAdd,
+        displayName,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/pods'] });
+      toast({
+        title: "Success",
+        description: "User added to pod successfully",
+      });
+      setIsAssignDialogOpen(false);
+      setSelectedPodForAssignment('');
+      setSelectedUser('');
+      setDisplayName('');
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to add user to pod",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Remove user from pod mutation
+  const removeUserFromPodMutation = useMutation({
+    mutationFn: async ({ podId, memberId }: { podId: string; memberId: string }) => {
+      const response = await apiRequest('DELETE', `/api/admin/pods/${podId}/members/${memberId}`);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/pods'] });
+      toast({
+        title: "Success",
+        description: "User removed from pod successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error", 
+        description: error.message || "Failed to remove user from pod",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleAddUserToPod = () => {
+    if (!selectedPodForAssignment || !selectedUser || !displayName.trim()) {
+      toast({
+        title: "Error",
+        description: "Please fill in all fields",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    addUserToPodMutation.mutate({
+      podId: selectedPodForAssignment,
+      userIdToAdd: selectedUser,
+      displayName: displayName.trim(),
+    });
+  };
 
   if (isLoading) {
     return (
@@ -140,12 +258,89 @@ export default function AdminPage() {
                 Admin Dashboard
               </h1>
               <p className="text-gray-600 dark:text-gray-400 mt-2">
-                Manage all pods and users in the system
+                Manage all pods and user assignments in the system
               </p>
             </div>
-            <Button onClick={() => window.location.href = '/'} variant="outline">
-              Back to App
-            </Button>
+            <div className="flex gap-2">
+              <Dialog open={isAssignDialogOpen} onOpenChange={setIsAssignDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button>
+                    <UserPlus className="h-4 w-4 mr-2" />
+                    Assign User to Pod
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Assign User to Pod</DialogTitle>
+                    <DialogDescription>
+                      Add a user to a pod. Users can be members of multiple pods.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="grid gap-4 py-4">
+                    <div className="grid gap-2">
+                      <Label htmlFor="pod-select">Select Pod</Label>
+                      <Select value={selectedPodForAssignment} onValueChange={setSelectedPodForAssignment}>
+                        <SelectTrigger id="pod-select">
+                          <SelectValue placeholder="Choose a pod" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {allPods.map(pod => (
+                            <SelectItem key={pod.id} value={pod.id}>
+                              {pod.name} ({pod.memberCount}/5 members)
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="user-select">Select User</Label>
+                      <Select value={selectedUser} onValueChange={(value) => {
+                        setSelectedUser(value);
+                        const user = allUsers.find(u => u.id === value);
+                        if (user && !displayName) {
+                          setDisplayName(user.firstName || user.email || 'User');
+                        }
+                      }}>
+                        <SelectTrigger id="user-select">
+                          <SelectValue placeholder="Choose a user" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {allUsers.map(user => (
+                            <SelectItem key={user.id} value={user.id}>
+                              {user.firstName ? `${user.firstName} ${user.lastName || ''}` : user.email}
+                              {user.isAdmin && <Badge variant="secondary" className="ml-2">Admin</Badge>}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="display-name">Display Name in Pod</Label>
+                      <Input
+                        id="display-name"
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        placeholder="How they'll appear in this pod"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button variant="outline" onClick={() => setIsAssignDialogOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button 
+                      onClick={handleAddUserToPod}
+                      disabled={addUserToPodMutation.isPending}
+                    >
+                      {addUserToPodMutation.isPending ? 'Adding...' : 'Add to Pod'}
+                    </Button>
+                  </div>
+                </DialogContent>
+              </Dialog>
+              <Button onClick={() => window.location.href = '/'} variant="outline">
+                Back to App
+              </Button>
+            </div>
           </div>
         </div>
 

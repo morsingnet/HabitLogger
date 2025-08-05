@@ -119,6 +119,21 @@ The application uses optimistic updates for habit completions and implements pro
 
 ## Recent Changes
 
+- **August 5, 2025**: Added admin user assignment functionality
+  - Added admin-only API endpoints for user and pod management:
+    * `GET /api/admin/users` - Fetch all system users (admin only)
+    * `POST /api/admin/pods/:podId/members` - Add user to pod (admin only)
+    * `DELETE /api/admin/pods/:podId/members/:memberId` - Remove user from pod (admin only)
+  - Enhanced admin dashboard with user assignment dialog:
+    * "Assign User to Pod" button with dialog interface
+    * Dropdown selectors for pod and user selection
+    * Display name input for custom pod member names
+    * Validation for pod capacity (5 member limit) and duplicate membership
+    * Success/error toast notifications for assignment operations
+  - Added storage methods: `getAllUsers()`, `addUserToPod()`, `removeUserFromPod()`
+  - Cleaned up auto-generated sample data and disabled automatic habit creation
+  - Fixed infinite re-render performance issues in habit tracker
+
 - **January 30, 2025**: Added weekly progress chart and sample data
   - Added Recharts-powered line chart below quarterly goals showing weekly completion rates
   - Chart dynamically updates based on selected week's quarter

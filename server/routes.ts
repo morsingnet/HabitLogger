@@ -659,6 +659,84 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get all users (admin only)
+  app.get("/api/admin/users", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      
+      // Check if user is admin
+      const isAdmin = await storage.isUserAdmin(userId);
+      if (!isAdmin) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      
+      const allUsers = await storage.getAllUsers();
+      res.json(allUsers);
+    } catch (error) {
+      console.error("Error fetching all users for admin:", error);
+      res.status(500).json({ message: "Failed to fetch all users" });
+    }
+  });
+
+  // Add user to pod (admin only)
+  app.post("/api/admin/pods/:podId/members", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const podId = req.params.podId;
+      
+      // Check if user is admin
+      const isAdmin = await storage.isUserAdmin(userId);
+      if (!isAdmin) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      
+      const { userIdToAdd, displayName } = req.body;
+      
+      if (!userIdToAdd || !displayName) {
+        return res.status(400).json({ message: "User ID and display name are required" });
+      }
+      
+      // Check if user is already in pod
+      const existingMember = await storage.getCurrentPodMember(userIdToAdd, podId);
+      if (existingMember) {
+        return res.status(400).json({ message: "User is already a member of this pod" });
+      }
+      
+      // Check pod member limit (5 members max)
+      const currentMembers = await storage.getPodMembers(podId);
+      if (currentMembers.length >= 5) {
+        return res.status(400).json({ message: "Pod is at maximum capacity (5 members)" });
+      }
+      
+      const newMember = await storage.addUserToPod(podId, userIdToAdd, displayName);
+      res.json(newMember);
+    } catch (error) {
+      console.error("Error adding user to pod:", error);
+      res.status(500).json({ message: "Failed to add user to pod" });
+    }
+  });
+
+  // Remove user from pod (admin only)
+  app.delete("/api/admin/pods/:podId/members/:memberId", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const podId = req.params.podId;
+      const memberId = req.params.memberId;
+      
+      // Check if user is admin
+      const isAdmin = await storage.isUserAdmin(userId);
+      if (!isAdmin) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      
+      await storage.removeUserFromPod(memberId);
+      res.json({ message: "User removed from pod successfully" });
+    } catch (error) {
+      console.error("Error removing user from pod:", error);
+      res.status(500).json({ message: "Failed to remove user from pod" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
