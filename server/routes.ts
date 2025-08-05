@@ -737,6 +737,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Delete pod (admin only)
+  app.delete("/api/admin/pods/:podId", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const podId = req.params.podId;
+      
+      // Check if user is admin
+      const isAdmin = await storage.isUserAdmin(userId);
+      if (!isAdmin) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      
+      await storage.deletePod(podId);
+      res.json({ message: "Pod deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting pod:", error);
+      res.status(500).json({ message: "Failed to delete pod" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

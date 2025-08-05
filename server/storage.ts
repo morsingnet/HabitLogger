@@ -578,6 +578,13 @@ export class DatabaseStorage implements IStorage {
       .delete(podMembers)
       .where(eq(podMembers.id, memberId));
   }
+
+  async deletePod(podId: string): Promise<void> {
+    // Delete the pod - cascading deletes will handle pod members, habits, etc.
+    await db
+      .delete(pods)
+      .where(eq(pods.id, podId));
+  }
 }
 
 export const storage = new DatabaseStorage();

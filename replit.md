@@ -119,18 +119,21 @@ The application uses optimistic updates for habit completions and implements pro
 
 ## Recent Changes
 
-- **August 5, 2025**: Added admin user assignment functionality
+- **August 5, 2025**: Added admin user assignment and pod deletion functionality
   - Added admin-only API endpoints for user and pod management:
     * `GET /api/admin/users` - Fetch all system users (admin only)
     * `POST /api/admin/pods/:podId/members` - Add user to pod (admin only)
     * `DELETE /api/admin/pods/:podId/members/:memberId` - Remove user from pod (admin only)
-  - Enhanced admin dashboard with user assignment dialog:
-    * "Assign User to Pod" button with dialog interface
-    * Dropdown selectors for pod and user selection
+    * `DELETE /api/admin/pods/:podId` - Delete entire pod with cascading data removal (admin only)
+  - Enhanced admin dashboard with comprehensive management controls:
+    * "Assign User to Pod" button with dialog interface for user assignment
+    * Pod deletion buttons with confirmation dialog and warning about data loss
+    * Dropdown selectors for pod and user selection with validation
     * Display name input for custom pod member names
     * Validation for pod capacity (5 member limit) and duplicate membership
-    * Success/error toast notifications for assignment operations
-  - Added storage methods: `getAllUsers()`, `addUserToPod()`, `removeUserFromPod()`
+    * Success/error toast notifications for all operations
+  - Added storage methods: `getAllUsers()`, `addUserToPod()`, `removeUserFromPod()`, `deletePod()`
+  - Pod deletion cascades to remove all associated data (members, habits, completions, notes, goals)
   - Cleaned up auto-generated sample data and disabled automatic habit creation
   - Fixed infinite re-render performance issues in habit tracker
 

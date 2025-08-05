@@ -29,7 +29,7 @@ import {
 } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Users, Calendar, Crown, Mail, UserPlus, Trash2 } from 'lucide-react';
+import { Users, Calendar, Crown, Mail, UserPlus, Trash2, AlertTriangle } from 'lucide-react';
 import { format } from 'date-fns';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
@@ -79,6 +79,8 @@ export default function AdminPage() {
   const [selectedUser, setSelectedUser] = useState<string>('');
   const [displayName, setDisplayName] = useState<string>('');
   const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false);
+  const [podToDelete, setPodToDelete] = useState<string>('');
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -163,6 +165,41 @@ export default function AdminPage() {
       userIdToAdd: selectedUser,
       displayName: displayName.trim(),
     });
+  };
+
+  // Delete pod mutation
+  const deletePodMutation = useMutation({
+    mutationFn: async (podId: string) => {
+      const response = await apiRequest('DELETE', `/api/admin/pods/${podId}`);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/pods'] });
+      toast({
+        title: "Success",
+        description: "Pod deleted successfully",
+      });
+      setIsDeleteDialogOpen(false);
+      setPodToDelete('');
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete pod",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleDeletePod = (podId: string, podName: string) => {
+    setPodToDelete(podId);
+    setIsDeleteDialogOpen(true);
+  };
+
+  const confirmDeletePod = () => {
+    if (podToDelete) {
+      deletePodMutation.mutate(podToDelete);
+    }
   };
 
   if (isLoading) {
@@ -344,6 +381,40 @@ export default function AdminPage() {
           </div>
         </div>
 
+        {/* Delete Pod Confirmation Dialog */}
+        <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <AlertTriangle className="h-5 w-5 text-red-500" />
+                Delete Pod
+              </DialogTitle>
+              <DialogDescription>
+                Are you sure you want to delete this pod? This action cannot be undone and will permanently delete:
+                <ul className="list-disc list-inside mt-2 space-y-1">
+                  <li>All pod members and their assignments</li>
+                  <li>All habits created by pod members</li>
+                  <li>All habit completion data</li>
+                  <li>All daily and weekly notes</li>
+                  <li>All quarterly and yearly goals</li>
+                </ul>
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setIsDeleteDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button 
+                variant="destructive"
+                onClick={confirmDeletePod}
+                disabled={deletePodMutation.isPending}
+              >
+                {deletePodMutation.isPending ? 'Deleting...' : 'Delete Pod'}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
         {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
           <Card>
@@ -432,6 +503,7 @@ export default function AdminPage() {
                     <TableHead>Members</TableHead>
                     <TableHead>Created</TableHead>
                     <TableHead>Last Updated</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -482,6 +554,17 @@ export default function AdminPage() {
                       
                       <TableCell className="text-sm text-gray-500">
                         {format(new Date(pod.updatedAt), 'MMM dd, yyyy')}
+                      </TableCell>
+                      
+                      <TableCell className="text-right">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleDeletePod(pod.id, pod.name)}
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
                       </TableCell>
                     </TableRow>
                   ))}
