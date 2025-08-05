@@ -304,6 +304,14 @@ export default function HabitTracker() {
       const startDate = quarterStart.toISOString().split('T')[0];
       const endDate = quarterEnd.toISOString().split('T')[0];
       
+      // Debug quarter date range
+      console.log('Quarterly data fetch range:', {
+        startDate,
+        endDate,
+        currentWeekStart: weekRange.start,
+        currentWeekEnd: weekRange.end
+      });
+      
       // Fetch data only for selected progress members
       const selectedMembers = podMembers.filter(member => currentProgressMembers.includes(member.id));
       const memberDataPromises = selectedMembers.map(async (member) => {
