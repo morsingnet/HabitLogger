@@ -1356,19 +1356,6 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                     const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
                                     const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
                                     
-                                    // Debug: Check if this is the user's member and week 5
-                                    if (member.displayName === 'Christian' && index === 4) { // Week 5 (0-indexed)
-                                      console.log(`Week 5 calculation for ${member.displayName}:`, {
-                                        weekStart: weekStart.toISOString().split('T')[0],
-                                        weekEnd: weekEnd.toISOString().split('T')[0],
-                                        totalCompleted,
-                                        totalTarget,
-                                        overallCompletionRate,
-                                        weekCompletions: weekCompletions.length,
-                                        allCompletions: memberCompletions.length
-                                      });
-                                    }
-                                    
                                     weekData[member.displayName] = overallCompletionRate;
                                   });
                                   
