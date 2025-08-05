@@ -1389,7 +1389,13 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                 if (isCurrentWeekInChart && selectedMemberId && stats && currentWeekIndex >= 0) {
                                   const currentMember = podMembers.find(m => m.id === selectedMemberId);
                                   if (currentMember && stats.overallPercentage !== undefined) {
-
+                                    console.log(`Overriding Week ${currentWeekIndex + 1} chart data with main stats:`, {
+                                      member: currentMember.displayName,
+                                      oldValue: chartData[currentWeekIndex][currentMember.displayName],
+                                      newValue: stats.overallPercentage,
+                                      weekStart: currentWeekStart.toISOString().split('T')[0],
+                                      weekEnd: currentWeekEnd.toISOString().split('T')[0]
+                                    });
                                     chartData[currentWeekIndex][currentMember.displayName] = stats.overallPercentage;
                                   }
                                 }
