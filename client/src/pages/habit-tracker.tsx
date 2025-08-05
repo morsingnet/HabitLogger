@@ -496,7 +496,7 @@ export default function HabitTracker() {
       struggledHabits: (weeklyNotes as any)?.struggledHabits || "",
       workedHabits: (weeklyNotes as any)?.workedHabits || ""
     });
-  }, [weeklyNotes?.id, selectedMemberId]);
+  }, [(weeklyNotes as any)?.id, selectedMemberId]);
 
   // Set editing state when daily notes load or selectedMemberId changes
   useEffect(() => {
