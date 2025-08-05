@@ -96,6 +96,14 @@ function PodMembersRow({
     enabled: canModify === true,
   });
 
+  // Debug logging
+  React.useEffect(() => {
+    if (members.length > 0) {
+      console.log('Pod members data:', members);
+      console.log('First member structure:', members[0]);
+    }
+  }, [members]);
+
   const handleAddMember = () => {
     if (newMemberUserId && newMemberDisplayName.trim()) {
       onAddMember(pod.id, newMemberUserId, newMemberDisplayName.trim());
@@ -767,7 +775,7 @@ export default function AdminPage() {
                       />
                     )}
                   </React.Fragment>
-                  ))}
+                ))}
                 </TableBody>
               </Table>
             )}
