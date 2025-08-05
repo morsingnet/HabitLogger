@@ -585,6 +585,28 @@ export class DatabaseStorage implements IStorage {
       .delete(pods)
       .where(eq(pods.id, podId));
   }
+
+  async canUserModifyPod(userId: string, podId: string): Promise<boolean> {
+    // Check if user is admin
+    const user = await db
+      .select({ isAdmin: users.isAdmin })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    
+    if (user.length > 0 && user[0].isAdmin) {
+      return true;
+    }
+
+    // Check if user is the pod owner
+    const pod = await db
+      .select({ ownerId: pods.ownerId })
+      .from(pods)
+      .where(eq(pods.id, podId))
+      .limit(1);
+    
+    return pod.length > 0 && pod[0].ownerId === userId;
+  }
 }
 
 export const storage = new DatabaseStorage();

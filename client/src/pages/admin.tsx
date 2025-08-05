@@ -83,6 +83,9 @@ export default function AdminPage() {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  
+  // Check if current user is admin
+  const isCurrentUserAdmin = user?.isAdmin || false;
 
   // Fetch all pods (admin only)
   const { data: allPods = [], isLoading: podsLoading, error } = useQuery<AdminPod[]>({
@@ -95,9 +98,6 @@ export default function AdminPage() {
     queryKey: ['/api/admin/users'],
     enabled: isAuthenticated,
   });
-
-  // Check if current user is admin
-  const isAdmin = user?.isAdmin || false;
 
   // Add user to pod mutation
   const addUserToPodMutation = useMutation({
@@ -196,6 +196,11 @@ export default function AdminPage() {
     setIsDeleteDialogOpen(true);
   };
 
+  // Check if user can modify a specific pod (admin or pod owner)
+  const canUserModifyPod = (pod: any) => {
+    return isCurrentUserAdmin || (user && pod.owner.id === user.id);
+  };
+
   const confirmDeletePod = () => {
     if (podToDelete) {
       deletePodMutation.mutate(podToDelete);
@@ -228,7 +233,7 @@ export default function AdminPage() {
     );
   }
 
-  if (!isAdmin) {
+  if (!isCurrentUserAdmin) {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
         <Card className="w-96">
@@ -389,15 +394,17 @@ export default function AdminPage() {
                 <AlertTriangle className="h-5 w-5 text-red-500" />
                 Delete Pod
               </DialogTitle>
-              <DialogDescription>
-                Are you sure you want to delete this pod? This action cannot be undone and will permanently delete:
-                <ul className="list-disc list-inside mt-2 space-y-1">
-                  <li>All pod members and their assignments</li>
-                  <li>All habits created by pod members</li>
-                  <li>All habit completion data</li>
-                  <li>All daily and weekly notes</li>
-                  <li>All quarterly and yearly goals</li>
-                </ul>
+              <DialogDescription asChild>
+                <div>
+                  Are you sure you want to delete this pod? This action cannot be undone and will permanently delete:
+                  <ul className="list-disc list-inside mt-2 space-y-1">
+                    <li>All pod members and their assignments</li>
+                    <li>All habits created by pod members</li>
+                    <li>All habit completion data</li>
+                    <li>All daily and weekly notes</li>
+                    <li>All quarterly and yearly goals</li>
+                  </ul>
+                </div>
               </DialogDescription>
             </DialogHeader>
             <div className="flex justify-end gap-2">
@@ -518,6 +525,11 @@ export default function AdminPage() {
                               Admin Owner
                             </Badge>
                           )}
+                          {!pod.owner.isAdmin && (
+                            <Badge variant="outline" className="text-xs">
+                              Owner
+                            </Badge>
+                          )}
                         </div>
                       </TableCell>
                       
@@ -557,14 +569,18 @@ export default function AdminPage() {
                       </TableCell>
                       
                       <TableCell className="text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleDeletePod(pod.id, pod.name)}
-                          className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        {canUserModifyPod(pod) ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleDeletePod(pod.id, pod.name)}
+                            className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        ) : (
+                          <span className="text-xs text-gray-400">No access</span>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}

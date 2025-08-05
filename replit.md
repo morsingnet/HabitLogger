@@ -119,23 +119,31 @@ The application uses optimistic updates for habit completions and implements pro
 
 ## Recent Changes
 
-- **August 5, 2025**: Added admin user assignment and pod deletion functionality
-  - Added admin-only API endpoints for user and pod management:
+- **August 5, 2025**: Added admin user assignment, pod deletion, and pod ownership model
+  - Implemented pod ownership model where first member becomes pod owner:
+    * Pod owners can modify their own pods (add/remove members, delete pod)
+    * Admins can modify all pods regardless of ownership
+    * Admin interface shows ownership badges and respects permissions
+  - Added admin and pod owner API endpoints for user and pod management:
     * `GET /api/admin/users` - Fetch all system users (admin only)
-    * `POST /api/admin/pods/:podId/members` - Add user to pod (admin only)
-    * `DELETE /api/admin/pods/:podId/members/:memberId` - Remove user from pod (admin only)
-    * `DELETE /api/admin/pods/:podId` - Delete entire pod with cascading data removal (admin only)
+    * `POST /api/admin/pods/:podId/members` - Add user to pod (admin or pod owner)
+    * `DELETE /api/admin/pods/:podId/members/:memberId` - Remove user from pod (admin or pod owner)
+    * `DELETE /api/admin/pods/:podId` - Delete entire pod with cascading data removal (admin or pod owner)
   - Enhanced admin dashboard with comprehensive management controls:
+    * Permission-based UI that shows/hides actions based on user access level
     * "Assign User to Pod" button with dialog interface for user assignment
     * Pod deletion buttons with confirmation dialog and warning about data loss
+    * Ownership badges showing "Admin Owner" vs "Owner" status
+    * "No access" indicators for pods user cannot modify
     * Dropdown selectors for pod and user selection with validation
     * Display name input for custom pod member names
     * Validation for pod capacity (5 member limit) and duplicate membership
     * Success/error toast notifications for all operations
-  - Added storage methods: `getAllUsers()`, `addUserToPod()`, `removeUserFromPod()`, `deletePod()`
+  - Added storage methods: `getAllUsers()`, `addUserToPod()`, `removeUserFromPod()`, `deletePod()`, `canUserModifyPod()`
   - Pod deletion cascades to remove all associated data (members, habits, completions, notes, goals)
   - Cleaned up auto-generated sample data and disabled automatic habit creation
   - Fixed infinite re-render performance issues in habit tracker
+  - Fixed DOM nesting warning in delete confirmation dialog
 
 - **January 30, 2025**: Added weekly progress chart and sample data
   - Added Recharts-powered line chart below quarterly goals showing weekly completion rates

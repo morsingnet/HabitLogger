@@ -678,16 +678,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Add user to pod (admin only)
+  // Add user to pod (admin or pod owner only)
   app.post("/api/admin/pods/:podId/members", isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;
       const podId = req.params.podId;
       
-      // Check if user is admin
-      const isAdmin = await storage.isUserAdmin(userId);
-      if (!isAdmin) {
-        return res.status(403).json({ message: "Admin access required" });
+      // Check if user can modify this pod (admin or pod owner)
+      const canModify = await storage.canUserModifyPod(userId, podId);
+      if (!canModify) {
+        return res.status(403).json({ message: "Only pod owners and admins can add members" });
       }
       
       const { userIdToAdd, displayName } = req.body;
@@ -716,17 +716,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Remove user from pod (admin only)
+  // Remove user from pod (admin or pod owner only)
   app.delete("/api/admin/pods/:podId/members/:memberId", isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;
       const podId = req.params.podId;
       const memberId = req.params.memberId;
       
-      // Check if user is admin
-      const isAdmin = await storage.isUserAdmin(userId);
-      if (!isAdmin) {
-        return res.status(403).json({ message: "Admin access required" });
+      // Check if user can modify this pod (admin or pod owner)
+      const canModify = await storage.canUserModifyPod(userId, podId);
+      if (!canModify) {
+        return res.status(403).json({ message: "Only pod owners and admins can remove members" });
       }
       
       await storage.removeUserFromPod(memberId);
@@ -737,16 +737,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Delete pod (admin only)
+  // Delete pod (admin or pod owner only)
   app.delete("/api/admin/pods/:podId", isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;
       const podId = req.params.podId;
       
-      // Check if user is admin
-      const isAdmin = await storage.isUserAdmin(userId);
-      if (!isAdmin) {
-        return res.status(403).json({ message: "Admin access required" });
+      // Check if user can modify this pod (admin or pod owner)
+      const canModify = await storage.canUserModifyPod(userId, podId);
+      if (!canModify) {
+        return res.status(403).json({ message: "Only pod owners and admins can delete pods" });
       }
       
       await storage.deletePod(podId);
