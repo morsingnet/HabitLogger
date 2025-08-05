@@ -1338,6 +1338,12 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                             <LineChart
                               data={(() => {
                                 // Create chart data for all quarterly weeks
+                                console.log('Quarter weeks:', quarterWeeks.map(w => w.toISOString().split('T')[0]));
+                                console.log('Current week range:', {
+                                  start: weekRange.start,
+                                  end: weekRange.end
+                                });
+                                
                                 const chartData = quarterWeeks.map((weekStart, index) => {
                                   const weekEnd = new Date(weekStart);
                                   weekEnd.setDate(weekEnd.getDate() + 6);
@@ -1391,6 +1397,13 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                 // Disabled the override logic that was causing week 5 to show different percentages
                                 
                                 // If current week is not in chart, add it
+                                console.log('Chart logic check:', {
+                                  isCurrentWeekInChart,
+                                  selectedMemberId: !!selectedMemberId,
+                                  allMembersQuarterDataLength: allMembersQuarterData.length,
+                                  hasStats: !!stats
+                                });
+                                
                                 if (!isCurrentWeekInChart && selectedMemberId && allMembersQuarterData.length > 0 && stats) {
                                   const currentWeekData: any = {
                                     week: 'Current',
