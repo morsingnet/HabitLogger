@@ -92,17 +92,31 @@ function PodMembersRow({
   
   // Fetch members for this pod
   const { data: members = [], isLoading } = useQuery<PodMember[]>({
-    queryKey: ['/api/admin/pods', pod.id, 'members'],
+    queryKey: [`/api/admin/pods/${pod.id}/members`],
+    queryFn: async () => {
+      const response = await fetch(`/api/admin/pods/${pod.id}/members`, {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error('Failed to fetch pod members');
+      }
+      const data = await response.json();
+      console.log('Actual member data response:', data);
+      return data;
+    },
     enabled: canModify === true,
+    staleTime: 0,
   });
 
   // Debug logging
   React.useEffect(() => {
-    if (members.length > 0) {
+    console.log('Query key:', [`/api/admin/pods/${pod.id}/members`]);
+    console.log('Can modify:', canModify);
+    if (members && members.length > 0) {
       console.log('Pod members data:', members);
       console.log('First member structure:', members[0]);
     }
-  }, [members]);
+  }, [members, pod.id, canModify]);
 
   const handleAddMember = () => {
     if (newMemberUserId && newMemberDisplayName.trim()) {
@@ -114,20 +128,20 @@ function PodMembersRow({
 
   // Get available users (not already in this pod)
   const availableUsers = allUsers.filter(user => 
-    !members.some(member => member.userId === user.id)
+    !members?.some((member: any) => member.userId === user.id)
   );
 
   return (
     <TableRow className="bg-muted/20">
       <TableCell colSpan={6} className="p-4">
         <div className="space-y-4">
-          <h4 className="font-semibold text-sm">Pod Members ({members.length}/5)</h4>
+          <h4 className="font-semibold text-sm">Pod Members ({members?.length || 0}/5)</h4>
           
           {isLoading ? (
             <div className="text-sm text-gray-500">Loading members...</div>
           ) : (
             <div className="space-y-2">
-              {members.map((member) => (
+              {members?.map((member: any) => (
                 <div key={member.id} className="flex items-center justify-between p-2 bg-white dark:bg-gray-800 rounded border">
                   <div className="flex items-center gap-3">
                     {member.user?.profileImageUrl ? (
@@ -163,7 +177,7 @@ function PodMembersRow({
             </div>
           )}
           
-          {canModify && members.length < 5 && availableUsers.length > 0 && (
+          {canModify && (members?.length || 0) < 5 && availableUsers.length > 0 && (
             <div className="border-t pt-4">
               <h5 className="font-medium text-sm mb-2">Add New Member</h5>
               <div className="flex gap-2">
