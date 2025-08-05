@@ -119,12 +119,13 @@ The application uses optimistic updates for habit completions and implements pro
 
 ## Recent Changes
 
-- **August 5, 2025**: Fixed weekly progress chart historical accuracy issue
-  - Resolved bug where Week 5 showed different percentages (74% vs 91%) when navigating between weeks
-  - Disabled override logic that was updating historical week percentages with current view stats
+- **August 5, 2025**: Fixed weekly progress chart calculation accuracy issues
+  - Resolved bug where current week showed 9% instead of 29% (10/35 completed) on progress chart
+  - Fixed discrepancy between quarterly data (incomplete) and current week data (accurate) 
+  - Chart now uses main stats calculation for current week when available, overriding incomplete quarterly data
+  - Resolved historical Week 5 issue where it showed different percentages when navigating between weeks
   - Each week's percentage now calculates independently and remains fixed regardless of navigation
-  - Updated sample data to ensure Week 5 consistently shows 91% completion rate (32/35 completed)
-  - Historical percentages are now preserved and won't change based on which week user is currently viewing
+  - Both current and historical weekly percentages are now accurate and consistent
 
 - **August 5, 2025**: Added admin user assignment, pod deletion, and pod ownership model
   - Implemented pod ownership model where first member becomes pod owner:

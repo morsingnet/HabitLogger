@@ -304,13 +304,7 @@ export default function HabitTracker() {
       const startDate = quarterStart.toISOString().split('T')[0];
       const endDate = quarterEnd.toISOString().split('T')[0];
       
-      // Debug quarter date range
-      console.log('Quarterly data fetch range:', {
-        startDate,
-        endDate,
-        currentWeekStart: weekRange.start,
-        currentWeekEnd: weekRange.end
-      });
+
       
       // Fetch data only for selected progress members
       const selectedMembers = podMembers.filter(member => currentProgressMembers.includes(member.id));
@@ -1120,14 +1114,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
     const totalTarget = habits.reduce((sum, habit) => sum + (habit.weeklyTarget || 7), 0);
     const overallPercentage = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
     
-    // Debug main stats calculation
-    console.log(`Main stats calculation:`, {
-      totalCompleted,
-      totalTarget,
-      overallPercentage,
-      completionsLength: completions.length,
-      habitsCount: habits.length
-    });
+
     
     // Calculate streak (simplified - consecutive days with at least one habit completed)
     let streak = 0;
@@ -1346,11 +1333,6 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                             <LineChart
                               data={(() => {
                                 // Create chart data for all quarterly weeks
-                                console.log('Quarter weeks:', quarterWeeks.map(w => w.toISOString().split('T')[0]));
-                                console.log('Current week range:', {
-                                  start: weekRange.start,
-                                  end: weekRange.end
-                                });
                                 
                                 const chartData = quarterWeeks.map((weekStart, index) => {
                                   const weekEnd = new Date(weekStart);
@@ -1379,20 +1361,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                     const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
                                     const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
                                     
-                                    // Debug quarterly weeks calculation for week 6 (index 5)
-                                    if (index === 5 && member.displayName === 'Christian') {
-                                      console.log(`Week 6 quarterly calculation for ${member.displayName}:`, {
-                                        weekIndex: index + 1,
-                                        weekStart: weekStart.toISOString().split('T')[0],
-                                        weekEnd: weekEnd.toISOString().split('T')[0],
-                                        totalCompleted,
-                                        totalTarget,
-                                        overallCompletionRate,
-                                        weekCompletionsCount: weekCompletions.length,
-                                        memberCompletionsTotal: memberCompletions.length,
-                                        memberHabitsCount: memberHabits.length
-                                      });
-                                    }
+    
                                     
                                     weekData[member.displayName] = overallCompletionRate;
                                   });
@@ -1415,18 +1384,17 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                   return isMatch;
                                 });
                                 
-                                // Don't override historical percentages with current view stats
-                                // Each week's percentage should be calculated independently and remain fixed
-                                // Disabled the override logic that was causing week 5 to show different percentages
+                                // Fix: Override current week calculation with accurate main stats when available
+                                // The quarterly data sometimes has incomplete current week data
+                                if (isCurrentWeekInChart && selectedMemberId && stats && currentWeekIndex >= 0) {
+                                  const currentMember = podMembers.find(m => m.id === selectedMemberId);
+                                  if (currentMember && stats.overallPercentage !== undefined) {
+
+                                    chartData[currentWeekIndex][currentMember.displayName] = stats.overallPercentage;
+                                  }
+                                }
                                 
                                 // If current week is not in chart, add it
-                                console.log('Chart logic check:', {
-                                  isCurrentWeekInChart,
-                                  selectedMemberId: !!selectedMemberId,
-                                  allMembersQuarterDataLength: allMembersQuarterData.length,
-                                  hasStats: !!stats
-                                });
-                                
                                 if (!isCurrentWeekInChart && selectedMemberId && allMembersQuarterData.length > 0 && stats) {
                                   const currentWeekData: any = {
                                     week: 'Current',
@@ -1454,14 +1422,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                       const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
                                       const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
                                       
-                                      // Debug current week calculation
-                                      console.log(`Current week chart calculation for ${currentMember.displayName}:`, {
-                                        totalCompleted,
-                                        totalTarget,
-                                        overallCompletionRate,
-                                        weekStart: currentWeekStart.toISOString().split('T')[0],
-                                        weekEnd: currentWeekEnd.toISOString().split('T')[0]
-                                      });
+
                                       
                                       currentWeekData[currentMember.displayName] = overallCompletionRate;
                                     }
