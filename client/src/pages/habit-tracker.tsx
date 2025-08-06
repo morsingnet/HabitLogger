@@ -958,15 +958,23 @@ export default function HabitTracker() {
   const handleDragEnd = useCallback((event: DragEndEvent) => {
     const { active, over } = event;
     
+    console.log('handleDragEnd called:', { activeId: active.id, overId: over?.id });
+    
     // Reset cursor
     document.body.style.cursor = '';
     
     if (over && active.id !== over.id) {
+      console.log('Moving habit from', active.id, 'to', over.id);
+      
       const oldIndex = currentHabits.findIndex((habit) => habit.id === active.id);
       const newIndex = currentHabits.findIndex((habit) => habit.id === over.id);
+      
+      console.log('Indices:', { oldIndex, newIndex });
 
       if (oldIndex !== -1 && newIndex !== -1) {
         const newOrder = arrayMove(currentHabits, oldIndex, newIndex);
+        
+        console.log('New order:', newOrder.map(h => h.id));
         
         // Optimistically update the UI
         setDraggedItems(newOrder);
@@ -975,10 +983,12 @@ export default function HabitTracker() {
         const habitIds = newOrder.map(habit => habit.id);
         reorderHabitsMutation.mutate(habitIds, {
           onSuccess: () => {
+            console.log('Reorder successful');
             // Clear optimistic update when successful
             setDraggedItems(null);
           },
           onError: () => {
+            console.log('Reorder failed');
             // Revert optimistic update on error
             setDraggedItems(null);
             toast({
@@ -990,6 +1000,7 @@ export default function HabitTracker() {
         });
       }
     } else {
+      console.log('Drag cancelled or no change');
       // Clear optimistic update if drag was cancelled
       setDraggedItems(null);
     }
@@ -2472,6 +2483,10 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                 onDragCancel={() => {
                   console.log('Desktop drag cancelled');
                   document.body.style.cursor = '';
+                  setDraggedItems(null); // Clear optimistic updates
+                }}
+                onDragOver={(event) => {
+                  console.log('Drag over:', event.active.id, '->', event.over?.id);
                 }}
               >
                 <div className="grid gap-2 min-w-[900px]" style={{ gridTemplateColumns: "2fr 80px repeat(7, 1fr) 120px" }}>
