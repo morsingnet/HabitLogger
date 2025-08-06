@@ -14,6 +14,7 @@ import {
   useSensors,
   DragEndEvent,
 } from '@dnd-kit/core';
+
 import {
   arrayMove,
   SortableContext,
@@ -89,7 +90,7 @@ function SortableHabitRow({
   };
 
   return (
-    <div ref={setNodeRef} style={style} className="contents">
+    <div ref={setNodeRef} style={style} className="contents group" data-habit-id={habit.id}>
       {/* Habit Name Cell */}
       <div className="flex items-center space-x-2 p-2 bg-slate-50 rounded">
         <div
@@ -488,7 +489,11 @@ export default function HabitTracker() {
 
   // Drag and drop sensors
   const sensors = useSensors(
-    useSensor(PointerSensor),
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8, // Require 8px movement before activating drag
+      },
+    }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     })
@@ -943,7 +948,7 @@ export default function HabitTracker() {
   // Drag end handler for reordering habits
   const handleDragEnd = useCallback((event: DragEndEvent) => {
     const { active, over } = event;
-
+    
     if (over && active.id !== over.id) {
       const oldIndex = habits.findIndex((habit) => habit.id === active.id);
       const newIndex = habits.findIndex((habit) => habit.id === over.id);
