@@ -29,7 +29,7 @@ import {
 } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Users, Calendar, Crown, Mail, UserPlus, Trash2, AlertTriangle, ChevronDown, ChevronRight, X } from 'lucide-react';
+import { Users, Calendar, Crown, Mail, UserPlus, Trash2, AlertTriangle, ChevronDown, ChevronRight, X, Edit2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
@@ -226,6 +226,8 @@ export default function AdminPage() {
     lastName: '',
     displayName: ''
   });
+  const [editingPod, setEditingPod] = useState<{ id: string; name: string } | null>(null);
+  const [isEditPodDialogOpen, setIsEditPodDialogOpen] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   
@@ -264,6 +266,30 @@ export default function AdminPage() {
       toast({
         title: "Error",
         description: error.message || "Failed to create user",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update pod name mutation
+  const updatePodNameMutation = useMutation({
+    mutationFn: async ({ podId, name }: { podId: string; name: string }) => {
+      const response = await apiRequest('PATCH', `/api/admin/pods/${podId}`, { name });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/pods'] });
+      toast({
+        title: "Success",
+        description: "Pod name updated successfully",
+      });
+      setIsEditPodDialogOpen(false);
+      setEditingPod(null);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update pod name",
         variant: "destructive",
       });
     },
@@ -803,7 +829,20 @@ export default function AdminPage() {
                               <ChevronRight className="h-4 w-4" />
                             )}
                           </Button>
-                          {pod.name}
+                          <span className="flex-1">{pod.name}</span>
+                          {canUserModifyPod(pod) && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setEditingPod({ id: pod.id, name: pod.name });
+                                setIsEditPodDialogOpen(true);
+                              }}
+                              className="p-1 h-auto hover:bg-transparent text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
+                            >
+                              <Edit2 className="h-3 w-3" />
+                            </Button>
+                          )}
                           {pod.owner.isAdmin && (
                             <Badge variant="secondary" className="text-xs">
                               <Crown className="h-3 w-3 mr-1" />
@@ -891,6 +930,48 @@ export default function AdminPage() {
             )}
           </CardContent>
         </Card>
+
+        {/* Edit Pod Name Dialog */}
+        <Dialog open={isEditPodDialogOpen} onOpenChange={setIsEditPodDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Edit Pod Name</DialogTitle>
+              <DialogDescription>
+                Change the name of this pod. All members will see the updated name.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="pod-name">Pod Name</Label>
+                <Input
+                  id="pod-name"
+                  value={editingPod?.name || ''}
+                  onChange={(e) => setEditingPod(prev => prev ? { ...prev, name: e.target.value } : null)}
+                  placeholder="Enter pod name"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setIsEditPodDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button 
+                onClick={() => {
+                  if (editingPod && editingPod.name.trim()) {
+                    updatePodNameMutation.mutate({
+                      podId: editingPod.id,
+                      name: editingPod.name.trim()
+                    });
+                  }
+                }}
+                disabled={!editingPod?.name?.trim() || updatePodNameMutation.isPending}
+              >
+                {updatePodNameMutation.isPending ? 'Updating...' : 'Update Name'}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
 
         {/* Assign User Dialog */}
         <Dialog open={isAssignDialogOpen} onOpenChange={setIsAssignDialogOpen}>

@@ -797,6 +797,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update pod name (admin or pod owner only)
+  app.patch("/api/admin/pods/:podId", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const podId = req.params.podId;
+      const { name } = req.body;
+      
+      if (!name || !name.trim()) {
+        return res.status(400).json({ message: "Pod name is required" });
+      }
+      
+      // Check if user can modify this pod (admin or pod owner)
+      const canModify = await storage.canUserModifyPod(userId, podId);
+      if (!canModify) {
+        return res.status(403).json({ message: "Only pod owners and admins can update pod names" });
+      }
+      
+      const updatedPod = await storage.updatePodName(podId, name.trim());
+      res.json(updatedPod);
+    } catch (error) {
+      console.error("Error updating pod name:", error);
+      res.status(500).json({ message: "Failed to update pod name" });
+    }
+  });
+
   // Delete pod (admin or pod owner only)
   app.delete("/api/admin/pods/:podId", isAuthenticated, async (req: any, res) => {
     try {

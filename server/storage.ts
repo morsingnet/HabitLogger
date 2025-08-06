@@ -96,6 +96,7 @@ export interface IStorage {
   getUserByEmail(email: string): Promise<User | undefined>;
   createUser(userData: { email: string; firstName: string; lastName: string }): Promise<User>;
   updateDefaultPodDisplayName(userId: string, displayName: string): Promise<void>;
+  updatePodName(podId: string, name: string): Promise<Pod>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -552,10 +553,6 @@ export class DatabaseStorage implements IStorage {
     }));
   }
 
-  async getAllUsers(): Promise<User[]> {
-    return await db.select().from(users).orderBy(desc(users.createdAt));
-  }
-
   async isUserAdmin(userId: string): Promise<boolean> {
     const user = await this.getUser(userId);
     return user?.isAdmin || false;
@@ -601,6 +598,23 @@ export class DatabaseStorage implements IStorage {
           )
         );
     }
+  }
+
+  async updatePodName(podId: string, name: string): Promise<Pod> {
+    const [updatedPod] = await db
+      .update(pods)
+      .set({ 
+        name,
+        updatedAt: new Date()
+      })
+      .where(eq(pods.id, podId))
+      .returning();
+    
+    if (!updatedPod) {
+      throw new Error('Pod not found');
+    }
+    
+    return updatedPod;
   }
 
   async getAllUsers(): Promise<User[]> {
