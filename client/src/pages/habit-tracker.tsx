@@ -494,21 +494,7 @@ export default function HabitTracker() {
     })
   );
 
-  // Drag end handler for reordering habits
-  const handleDragEnd = useCallback((event: DragEndEvent) => {
-    const { active, over } = event;
 
-    if (over && active.id !== over.id) {
-      const oldIndex = habits.findIndex((habit) => habit.id === active.id);
-      const newIndex = habits.findIndex((habit) => habit.id === over.id);
-
-      if (oldIndex !== -1 && newIndex !== -1) {
-        const newOrder = arrayMove(habits, oldIndex, newIndex);
-        const habitIds = newOrder.map(habit => habit.id);
-        reorderHabitsMutation.mutate(habitIds);
-      }
-    }
-  }, [habits, reorderHabitsMutation]);
 
   // Mouse position tracking for sidebar
   useEffect(() => {
@@ -953,6 +939,22 @@ export default function HabitTracker() {
       });
     },
   });
+
+  // Drag end handler for reordering habits
+  const handleDragEnd = useCallback((event: DragEndEvent) => {
+    const { active, over } = event;
+
+    if (over && active.id !== over.id) {
+      const oldIndex = habits.findIndex((habit) => habit.id === active.id);
+      const newIndex = habits.findIndex((habit) => habit.id === over.id);
+
+      if (oldIndex !== -1 && newIndex !== -1) {
+        const newOrder = arrayMove(habits, oldIndex, newIndex);
+        const habitIds = newOrder.map(habit => habit.id);
+        reorderHabitsMutation.mutate(habitIds);
+      }
+    }
+  }, [habits, reorderHabitsMutation]);
 
   // Toggle habit completion mutation
   const toggleHabitMutation = useMutation({
