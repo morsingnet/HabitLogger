@@ -4,7 +4,26 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
-import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users, Target, Clock, Play, Pause, Square, TrendingUp, UserCheck, Minus, ChevronDown, ChevronUp, Crown } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users, Target, Clock, Play, Pause, Square, TrendingUp, UserCheck, Minus, ChevronDown, ChevronUp, Crown, GripVertical } from "lucide-react";
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import {
+  useSortable,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -28,6 +47,291 @@ function getQuarterFromWeek(weekDates: Date[]): string {
 
 function getYearFromDate(date: Date): string {
   return date.getFullYear().toString();
+}
+
+// Sortable habit item component for desktop view
+function SortableHabitRow({ 
+  habit, 
+  habitStat, 
+  weekDates, 
+  editingHabitNames, 
+  onHabitNameChange, 
+  onHabitNameSave, 
+  onDeleteHabit, 
+  onWeeklyTargetChange, 
+  onToggleHabit, 
+  getHabitState 
+}: {
+  habit: Habit;
+  habitStat: any;
+  weekDates: Date[];
+  editingHabitNames: Record<number, string>;
+  onHabitNameChange: (id: number, name: string) => void;
+  onHabitNameSave: (id: number) => void;
+  onDeleteHabit: (id: number) => void;
+  onWeeklyTargetChange: (id: number, target: number) => void;
+  onToggleHabit: (id: number, date: string) => void;
+  getHabitState: (id: number, date: string) => string;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: habit.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <div ref={setNodeRef} style={style} className="contents">
+      {/* Habit Name Cell */}
+      <div className="flex items-center space-x-2 p-2 bg-slate-50 rounded">
+        <div
+          {...attributes}
+          {...listeners}
+          className="cursor-grab active:cursor-grabbing p-1 text-slate-400 hover:text-slate-600"
+        >
+          <GripVertical className="w-4 h-4" />
+        </div>
+        <Input
+          value={editingHabitNames[habit.id] ?? habit.name}
+          onChange={(e) => onHabitNameChange(habit.id, e.target.value)}
+          className="border-none shadow-none p-1 font-medium text-slate-800 bg-transparent focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-0 min-w-0"
+          onKeyPress={(e) => {
+            if (e.key === 'Enter') {
+              onHabitNameSave(habit.id);
+              e.currentTarget.blur();
+            }
+          }}
+          onBlur={() => {
+            onHabitNameSave(habit.id);
+          }}
+        />
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => onDeleteHabit(habit.id)}
+          className="h-6 w-6 p-0 text-slate-400 hover:text-red-500"
+        >
+          <X className="w-3 h-3" />
+        </Button>
+      </div>
+
+      {/* Weekly Target Cell */}
+      <div className="flex justify-center p-2 bg-slate-50 rounded">
+        <Input
+          type="number"
+          value={habit.weeklyTarget || 7}
+          onChange={(e) => onWeeklyTargetChange(habit.id, parseInt(e.target.value) || 7)}
+          className="w-12 h-8 text-center text-sm border-slate-300 focus-visible:ring-2 focus-visible:ring-indigo-500"
+          min="1"
+          max="7"
+        />
+      </div>
+
+      {/* Day Checkboxes */}
+      {weekDates.map((date) => {
+        const dateStr = formatDate(date);
+        const habitState = getHabitState(habit.id, dateStr);
+        
+        let buttonStyle = '';
+        let icon = null;
+        let tooltipText = '';
+        
+        if (habitState === 'completed') {
+          buttonStyle = 'bg-emerald-500 border-emerald-500 text-white';
+          icon = <Check className="w-3 h-3" />;
+          tooltipText = 'Completed - Click to mark as missed';
+        } else if (habitState === 'missed') {
+          buttonStyle = 'bg-red-500 border-red-500 text-white line-through';
+          icon = <X className="w-3 h-3" />;
+          tooltipText = 'Missed - Click to clear';
+        } else {
+          buttonStyle = 'bg-white border-slate-300 hover:border-emerald-400';
+          tooltipText = 'Not marked - Click to mark as completed';
+        }
+        
+        return (
+          <div key={date.toISOString()} className="flex justify-center p-2">
+            <button
+              onClick={() => onToggleHabit(habit.id, dateStr)}
+              className={`w-6 h-6 rounded border-2 flex items-center justify-center transition-all duration-200 hover:scale-110 ${buttonStyle}`}
+              title={tooltipText}
+            >
+              {icon}
+            </button>
+          </div>
+        );
+      })}
+
+      {/* Progress Cell */}
+      <div className="flex items-center justify-center space-x-2 p-2 bg-slate-50 rounded">
+        <div className="text-sm font-medium text-slate-700">
+          {habitStat?.completed || 0}/{habitStat?.target || 7}
+        </div>
+        <div className="text-xs text-slate-500">
+          ({habitStat?.percentage || 0}%)
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Sortable habit card component for mobile view
+function SortableHabitCard({ 
+  habit, 
+  habitStat, 
+  weekDates, 
+  editingHabitNames, 
+  onHabitNameChange, 
+  onHabitNameSave, 
+  onDeleteHabit, 
+  onToggleHabit, 
+  getHabitState, 
+  updateHabitMutation 
+}: {
+  habit: Habit;
+  habitStat: any;
+  weekDates: Date[];
+  editingHabitNames: Record<number, string>;
+  onHabitNameChange: (id: number, name: string) => void;
+  onHabitNameSave: (id: number) => void;
+  onDeleteHabit: (id: number) => void;
+  onToggleHabit: (id: number, date: string) => void;
+  getHabitState: (id: number, date: string) => string;
+  updateHabitMutation: any;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: habit.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <Card ref={setNodeRef} style={style} className="bg-slate-50/80 border border-slate-200">
+      <CardContent className="p-4">
+        {/* Habit Name and Controls */}
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center space-x-2 flex-1 mr-3">
+            <div
+              {...attributes}
+              {...listeners}
+              className="cursor-grab active:cursor-grabbing p-1 text-slate-400 hover:text-slate-600"
+            >
+              <GripVertical className="w-4 h-4" />
+            </div>
+            <Input
+              value={editingHabitNames[habit.id] ?? habit.name}
+              onChange={(e) => onHabitNameChange(habit.id, e.target.value)}
+              className="border-none shadow-none p-1 font-semibold text-slate-800 bg-transparent focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-0 text-base flex-1"
+              onKeyPress={(e) => {
+                if (e.key === 'Enter') {
+                  onHabitNameSave(habit.id);
+                  e.currentTarget.blur();
+                }
+              }}
+              onBlur={() => {
+                onHabitNameSave(habit.id);
+              }}
+            />
+          </div>
+          <div className="flex items-center space-x-2">
+            <div className="text-sm text-slate-600">
+              {habitStat?.completed || 0}/{habitStat?.target || 7}
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onDeleteHabit(habit.id)}
+              className="h-8 w-8 p-0 text-slate-400 hover:text-red-500"
+            >
+              <X className="w-4 h-4" />
+            </Button>
+          </div>
+        </div>
+        
+        {/* Weekly Target */}
+        <div className="flex items-center justify-between mb-4">
+          <span className="text-sm text-slate-600">Weekly Target:</span>
+          <div className="flex items-center space-x-2">
+            <Input
+              type="number"
+              min="1"
+              max="7"
+              value={habit.weeklyTarget}
+              onChange={(e) => {
+                const target = parseInt(e.target.value) || 1;
+                updateHabitMutation.mutate({ 
+                  id: habit.id, 
+                  updates: { weeklyTarget: Math.max(1, Math.min(7, target)) }
+                });
+              }}
+              className="w-16 h-8 text-center text-sm border-slate-300 focus-visible:ring-2 focus-visible:ring-indigo-500"
+            />
+            <span className="text-sm text-slate-600">times</span>
+          </div>
+        </div>
+
+        {/* Daily Habit Grid */}
+        <div className="grid grid-cols-7 gap-2">
+          {weekDates.map((date) => {
+            const dateStr = formatDate(date);
+            const habitState = getHabitState(habit.id, dateStr);
+            
+            let buttonStyle = '';
+            let icon = null;
+            let tooltipText = '';
+            
+            if (habitState === 'completed') {
+              buttonStyle = 'bg-emerald-500 border-emerald-500 text-white';
+              icon = <Check className="w-4 h-4" />;
+              tooltipText = 'Completed - Tap to mark as missed';
+            } else if (habitState === 'missed') {
+              buttonStyle = 'bg-red-500 border-red-500 text-white line-through';
+              icon = <X className="w-4 h-4" />;
+              tooltipText = 'Missed - Tap to clear';
+            } else {
+              buttonStyle = 'bg-white border-slate-300 hover:border-emerald-400 active:border-emerald-400';
+              tooltipText = 'Not marked - Tap to mark as completed';
+            }
+            
+            return (
+              <div key={date.toISOString()} className="flex flex-col items-center space-y-1">
+                <div className="text-xs text-slate-500 font-medium">
+                  {getShortDayName(date)}
+                </div>
+                <button
+                  onClick={() => onToggleHabit(habit.id, dateStr)}
+                  className={`w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all duration-200 active:scale-95 ${buttonStyle}`}
+                  title={tooltipText}
+                >
+                  {icon}
+                </button>
+                <div className="text-xs text-slate-600 font-semibold">
+                  {getDateNumber(date)}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </CardContent>
+    </Card>
+  );
 }
 
 // Helper component for Goals Section
@@ -181,6 +485,30 @@ export default function HabitTracker() {
   const habitNameTimersRef = useRef<Record<number, NodeJS.Timeout>>({});
   const { toast } = useToast();
   const { user, isAuthenticated, isLoading } = useAuth();
+
+  // Drag and drop sensors
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  // Drag end handler for reordering habits
+  const handleDragEnd = useCallback((event: DragEndEvent) => {
+    const { active, over } = event;
+
+    if (over && active.id !== over.id) {
+      const oldIndex = habits.findIndex((habit) => habit.id === active.id);
+      const newIndex = habits.findIndex((habit) => habit.id === over.id);
+
+      if (oldIndex !== -1 && newIndex !== -1) {
+        const newOrder = arrayMove(habits, oldIndex, newIndex);
+        const habitIds = newOrder.map(habit => habit.id);
+        reorderHabitsMutation.mutate(habitIds);
+      }
+    }
+  }, [habits, reorderHabitsMutation]);
 
   // Mouse position tracking for sidebar
   useEffect(() => {
@@ -592,6 +920,35 @@ export default function HabitTracker() {
       toast({
         title: "Error",
         description: "Failed to delete habit",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Reorder habits mutation
+  const reorderHabitsMutation = useMutation({
+    mutationFn: async (habitIds: number[]) => {
+      const response = await apiRequest("PATCH", `/api/pods/${selectedPodId}/members/${selectedMemberId}/habits/reorder`, { habitIds });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits"] });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to reorder habits",
         variant: "destructive",
       });
     },
@@ -2063,262 +2420,80 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
             
             {/* Desktop Grid */}
             <div className="hidden md:block overflow-x-auto">
-              <div className="grid gap-2 min-w-[900px]" style={{ gridTemplateColumns: "2fr 80px repeat(7, 1fr) 120px" }}>
-                {/* Header Row */}
-                <div className="font-medium text-slate-700 text-sm p-2">Habit</div>
-                <div className="font-medium text-slate-700 text-sm text-center p-2">Target</div>
-                {weekDates.map((date) => (
-                  <div key={date.toISOString()} className="text-center p-2">
-                    <div className="text-xs text-slate-500 font-medium">
-                      {getShortDayName(date)}
+              <DndContext
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                onDragEnd={handleDragEnd}
+              >
+                <div className="grid gap-2 min-w-[900px]" style={{ gridTemplateColumns: "2fr 80px repeat(7, 1fr) 120px" }}>
+                  {/* Header Row */}
+                  <div className="font-medium text-slate-700 text-sm p-2">Habit</div>
+                  <div className="font-medium text-slate-700 text-sm text-center p-2">Target</div>
+                  {weekDates.map((date) => (
+                    <div key={date.toISOString()} className="text-center p-2">
+                      <div className="text-xs text-slate-500 font-medium">
+                        {getShortDayName(date)}
+                      </div>
+                      <div className="text-sm font-semibold text-slate-700">
+                        {getDateNumber(date)}
+                      </div>
                     </div>
-                    <div className="text-sm font-semibold text-slate-700">
-                      {getDateNumber(date)}
-                    </div>
-                  </div>
-                ))}
-                <div className="font-medium text-slate-700 text-sm text-center p-2">Progress</div>
+                  ))}
+                  <div className="font-medium text-slate-700 text-sm text-center p-2">Progress</div>
 
-                {/* Desktop Habit Rows */}
-                {habits.map((habit) => {
-                  const habitStat = stats.habitStats?.find(s => s.id === habit.id);
-                  return (
-                    <div key={habit.id} className="contents">
-                      {/* Habit Name Cell */}
-                      <div className="flex items-center space-x-2 p-2 bg-slate-50 rounded">
-                        <Input
-                          value={editingHabitNames[habit.id] ?? habit.name}
-                          onChange={(e) => handleHabitNameChange(habit.id, e.target.value)}
-                          className="border-none shadow-none p-1 font-medium text-slate-800 bg-transparent focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-0 min-w-0"
-                          onKeyPress={(e) => {
-                            if (e.key === 'Enter') {
-                              handleHabitNameSave(habit.id);
-                              e.currentTarget.blur();
-                            }
-                          }}
-                          onBlur={() => {
-                            // Also save when user clicks away from the input
-                            handleHabitNameSave(habit.id);
-                          }}
+                  {/* Desktop Habit Rows */}
+                  <SortableContext items={habits.map(h => h.id)} strategy={verticalListSortingStrategy}>
+                    {habits.map((habit) => {
+                      const habitStat = stats.habitStats?.find(s => s.id === habit.id);
+                      return (
+                        <SortableHabitRow
+                          key={habit.id}
+                          habit={habit}
+                          habitStat={habitStat}
+                          weekDates={weekDates}
+                          editingHabitNames={editingHabitNames}
+                          onHabitNameChange={handleHabitNameChange}
+                          onHabitNameSave={handleHabitNameSave}
+                          onDeleteHabit={handleDeleteHabit}
+                          onWeeklyTargetChange={handleWeeklyTargetChange}
+                          onToggleHabit={handleToggleHabit}
+                          getHabitState={getHabitState}
                         />
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleDeleteHabit(habit.id)}
-                          className="h-6 w-6 p-0 text-slate-400 hover:text-red-500"
-                        >
-                          <X className="w-3 h-3" />
-                        </Button>
-                      </div>
-
-                      {/* Weekly Target Cell */}
-                      <div className="flex justify-center p-2 bg-slate-50 rounded">
-                        <Input
-                          type="number"
-                          value={habit.weeklyTarget || 7}
-                          onChange={(e) => handleWeeklyTargetChange(habit.id, parseInt(e.target.value) || 7)}
-                          className="w-12 h-8 text-center text-sm border-slate-300 focus-visible:ring-2 focus-visible:ring-indigo-500"
-                          min="1"
-                          max="7"
-                        />
-                      </div>
-
-                      {/* Day Checkboxes */}
-                      {weekDates.map((date) => {
-                        const dateStr = formatDate(date);
-                        const habitState = getHabitState(habit.id, dateStr);
-                        
-                        let buttonStyle = '';
-                        let icon = null;
-                        let tooltipText = '';
-                        
-                        if (habitState === 'completed') {
-                          buttonStyle = 'bg-emerald-500 border-emerald-500 text-white';
-                          icon = <Check className="w-3 h-3" />;
-                          tooltipText = 'Completed - Click to mark as missed';
-                        } else if (habitState === 'missed') {
-                          buttonStyle = 'bg-red-500 border-red-500 text-white line-through';
-                          icon = <X className="w-3 h-3" />;
-                          tooltipText = 'Missed - Click to clear';
-                        } else {
-                          buttonStyle = 'bg-white border-slate-300 hover:border-emerald-400';
-                          tooltipText = 'Not marked - Click to mark as completed';
-                        }
-                        
-                        return (
-                          <div key={date.toISOString()} className="flex justify-center p-2">
-                            <button
-                              onClick={() => handleToggleHabit(habit.id, dateStr)}
-                              className={`w-6 h-6 rounded border-2 flex items-center justify-center transition-all duration-200 hover:scale-110 ${buttonStyle}`}
-                              title={tooltipText}
-                            >
-                              {icon}
-                            </button>
-                          </div>
-                        );
-                      })}
-
-                      {/* Progress Cell */}
-                      <div className="flex items-center justify-center space-x-2 p-2 bg-slate-50 rounded">
-                        <div className="text-sm font-medium text-slate-700">
-                          {habitStat?.completed || 0}/{habitStat?.target || 7}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          ({habitStat?.percentage || 0}%)
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                      );
+                    })}
+                  </SortableContext>
+                </div>
+              </DndContext>
             </div>
             
             {/* Mobile Habit Layout */}
             <div className="md:hidden space-y-4">
-              {habits.map((habit) => {
-                const habitStat = stats.habitStats?.find(s => s.id === habit.id);
-                return (
-                  <Card key={habit.id} className="bg-slate-50/80 border border-slate-200">
-                    <CardContent className="p-4">
-                      {/* Habit Name and Controls */}
-                      <div className="flex items-center justify-between mb-3">
-                        <div className="flex-1 mr-3">
-                          <Input
-                            value={editingHabitNames[habit.id] ?? habit.name}
-                            onChange={(e) => handleHabitNameChange(habit.id, e.target.value)}
-                            className="border-none shadow-none p-1 font-semibold text-slate-800 bg-transparent focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-0 text-base"
-                            onKeyPress={(e) => {
-                              if (e.key === 'Enter') {
-                                handleHabitNameSave(habit.id);
-                                e.currentTarget.blur();
-                              }
-                            }}
-                            onBlur={() => {
-                              handleHabitNameSave(habit.id);
-                            }}
-                          />
-                        </div>
-                        <div className="flex items-center space-x-2">
-                          <div className="text-sm text-slate-600">
-                            {habitStat?.completed || 0}/{habitStat?.target || 7}
-                          </div>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleDeleteHabit(habit.id)}
-                            className="h-8 w-8 p-0 text-slate-400 hover:text-red-500"
-                          >
-                            <X className="w-4 h-4" />
-                          </Button>
-                        </div>
-                      </div>
-                      
-                      {/* Weekly Target */}
-                      <div className="flex items-center justify-between mb-4">
-                        <span className="text-sm text-slate-600">Weekly Target:</span>
-                        <div className="flex items-center space-x-2">
-                          <Input
-                            type="number"
-                            min="1"
-                            max="7"
-                            value={habit.weeklyTarget}
-                            onChange={(e) => {
-                              const target = parseInt(e.target.value) || 1;
-                              updateHabitMutation.mutate({ 
-                                id: habit.id, 
-                                updates: { weeklyTarget: Math.max(1, Math.min(7, target)) }
-                              });
-                            }}
-                            className="w-16 text-center text-sm border border-slate-300 rounded focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-                          />
-                          <span className="text-sm text-slate-500">days</span>
-                        </div>
-                      </div>
-                      
-                      {/* Days Grid */}
-                      <div className="grid grid-cols-7 gap-2">
-                        {weekDates.map((date) => {
-                          const dateStr = formatDate(date);
-                          const completion = completions.find(
-                            (c) => c.habitId === habit.id && c.date === dateStr
-                          );
-                          const isCompleted = completion?.completed || false;
-                          const isMissed = completion?.missed || false;
-                          
-                          let bgColor = "bg-slate-100 border-slate-300";
-                          let textColor = "text-slate-500";
-                          let icon = null;
-                          
-                          if (isCompleted) {
-                            bgColor = "bg-green-100 border-green-400";
-                            textColor = "text-green-700";
-                            icon = <Check className="w-5 h-5" />;
-                          } else if (isMissed) {
-                            bgColor = "bg-red-100 border-red-400";
-                            textColor = "text-red-700";
-                            icon = <X className="w-5 h-5" />;
-                          }
-                          
-                          return (
-                            <div key={dateStr} className="text-center">
-                              <div className="text-xs font-medium text-slate-600 mb-1">
-                                {getShortDayName(date)}
-                              </div>
-                              <button
-                                onClick={() => {
-                                  const currentState = isCompleted ? 'completed' : isMissed ? 'missed' : 'unmarked';
-                                  let newState: { completed: boolean; missed: boolean };
-                                  
-                                  switch (currentState) {
-                                    case 'unmarked':
-                                      newState = { completed: true, missed: false };
-                                      break;
-                                    case 'completed':
-                                      newState = { completed: false, missed: true };
-                                      break;
-                                    case 'missed':
-                                      newState = { completed: false, missed: false };
-                                      break;
-                                  }
-                                  
-                                  toggleHabitMutation.mutate({
-                                    habitId: habit.id,
-                                    date: dateStr,
-                                    completed: newState.completed,
-                                    missed: newState.missed
-                                  });
-                                }}
-                                className={`w-12 h-12 border-2 rounded-lg transition-all duration-200 flex items-center justify-center touch-manipulation active:scale-95 shadow-sm hover:shadow-md ${bgColor} ${textColor}`}
-                              >
-                                {icon}
-                              </button>
-                              <div className="text-xs text-slate-500 mt-1">
-                                {getDateNumber(date)}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                      
-                      {/* Progress Bar */}
-                      <div className="mt-4 pt-3 border-t border-slate-200">
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-sm text-slate-600">Progress</span>
-                          <span className="text-sm font-medium text-slate-700">
-                            {habitStat?.percentage || 0}%
-                          </span>
-                        </div>
-                        <div className="w-full bg-slate-200 rounded-full h-2">
-                          <div 
-                            className="bg-gradient-to-r from-indigo-500 to-purple-600 h-2 rounded-full transition-all duration-300"
-                            style={{ width: `${habitStat?.percentage || 0}%` }}
-                          />
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
+              <DndContext
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                onDragEnd={handleDragEnd}
+              >
+                <SortableContext items={habits.map(h => h.id)} strategy={verticalListSortingStrategy}>
+                  {habits.map((habit) => {
+                    const habitStat = stats.habitStats?.find(s => s.id === habit.id);
+                    return (
+                      <SortableHabitCard
+                        key={habit.id}
+                        habit={habit}
+                        habitStat={habitStat}
+                        weekDates={weekDates}
+                        editingHabitNames={editingHabitNames}
+                        onHabitNameChange={handleHabitNameChange}
+                        onHabitNameSave={handleHabitNameSave}
+                        onDeleteHabit={handleDeleteHabit}
+                        onToggleHabit={handleToggleHabit}
+                        getHabitState={getHabitState}
+                        updateHabitMutation={updateHabitMutation}
+                      />
+                    );
+                  })}
+                </SortableContext>
+              </DndContext>
             </div>
           </CardContent>
         </Card>

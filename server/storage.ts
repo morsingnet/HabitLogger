@@ -97,6 +97,7 @@ export interface IStorage {
   createUser(userData: { email: string; firstName: string; lastName: string }): Promise<User>;
   updateDefaultPodDisplayName(userId: string, displayName: string): Promise<void>;
   updatePodName(podId: string, name: string): Promise<Pod>;
+  reorderHabits(memberId: string, habitIds: number[]): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -615,6 +616,23 @@ export class DatabaseStorage implements IStorage {
     }
     
     return updatedPod;
+  }
+
+  async reorderHabits(memberId: string, habitIds: number[]): Promise<void> {
+    // Update the order field for each habit based on its position in the array
+    const updatePromises = habitIds.map((habitId, index) =>
+      db
+        .update(habits)
+        .set({ order: index })
+        .where(
+          and(
+            eq(habits.id, habitId),
+            eq(habits.podMemberId, memberId)
+          )
+        )
+    );
+    
+    await Promise.all(updatePromises);
   }
 
   async getAllUsers(): Promise<User[]> {

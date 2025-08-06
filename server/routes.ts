@@ -129,6 +129,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Reorder habits endpoint
+  app.patch("/api/pods/:podId/members/:memberId/habits/reorder", isAuthenticated, async (req: any, res) => {
+    try {
+      const { podId, memberId } = req.params;
+      const userId = req.user.claims.sub;
+      const { habitIds } = req.body;
+      
+      if (!Array.isArray(habitIds)) {
+        return res.status(400).json({ message: "habitIds must be an array" });
+      }
+      
+      // Verify user is member of this pod and can modify this member's habits
+      const userMember = await storage.getCurrentPodMember(userId, podId);
+      if (!userMember) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      // For now, users can only reorder their own habits
+      if (userMember.id !== memberId) {
+        return res.status(403).json({ message: "Can only reorder your own habits" });
+      }
+      
+      await storage.reorderHabits(memberId, habitIds);
+      res.json({ message: "Habits reordered successfully" });
+    } catch (error) {
+      console.error("Error reordering habits:", error);
+      res.status(500).json({ message: "Failed to reorder habits" });
+    }
+  });
+
   // Delete habit
   app.delete("/api/habits/:id", isAuthenticated, async (req: any, res) => {
     try {
