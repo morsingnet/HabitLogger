@@ -219,6 +219,13 @@ export default function AdminPage() {
   const [expandedPods, setExpandedPods] = useState<Set<string>>(new Set());
   const [memberToRemove, setMemberToRemove] = useState<{ podId: string; memberId: string; memberName: string } | null>(null);
   const [isRemoveMemberDialogOpen, setIsRemoveMemberDialogOpen] = useState(false);
+  const [isCreateUserDialogOpen, setIsCreateUserDialogOpen] = useState(false);
+  const [newUserData, setNewUserData] = useState({
+    email: '',
+    firstName: '',
+    lastName: '',
+    displayName: ''
+  });
   const { toast } = useToast();
   const queryClient = useQueryClient();
   
@@ -235,6 +242,31 @@ export default function AdminPage() {
   const { data: allUsers = [], isLoading: usersLoading } = useQuery<AdminUser[]>({
     queryKey: ['/api/admin/users'],
     enabled: isAuthenticated,
+  });
+
+  // Create new user mutation
+  const createUserMutation = useMutation({
+    mutationFn: async (userData: { email: string; firstName: string; lastName: string; displayName: string }) => {
+      const response = await apiRequest('POST', '/api/admin/users', userData);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/users'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/pods'] });
+      toast({
+        title: "Success",
+        description: "New user created successfully",
+      });
+      setIsCreateUserDialogOpen(false);
+      setNewUserData({ email: '', firstName: '', lastName: '', displayName: '' });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create user",
+        variant: "destructive",
+      });
+    },
   });
 
   // Add user to pod mutation
@@ -470,6 +502,81 @@ export default function AdminPage() {
               </p>
             </div>
             <div className="flex gap-2">
+              <Dialog open={isCreateUserDialogOpen} onOpenChange={setIsCreateUserDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button variant="outline">
+                    <UserPlus className="h-4 w-4 mr-2" />
+                    Create New User
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Create New User</DialogTitle>
+                    <DialogDescription>
+                      Create a new user account with complete profile information.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="new-user-email">Email Address</Label>
+                      <Input
+                        id="new-user-email"
+                        type="email"
+                        value={newUserData.email}
+                        onChange={(e) => setNewUserData(prev => ({ ...prev, email: e.target.value }))}
+                        placeholder="user@example.com"
+                      />
+                    </div>
+                    
+                    <div className="space-y-2">
+                      <Label htmlFor="new-user-first-name">First Name</Label>
+                      <Input
+                        id="new-user-first-name"
+                        value={newUserData.firstName}
+                        onChange={(e) => setNewUserData(prev => ({ ...prev, firstName: e.target.value }))}
+                        placeholder="John"
+                      />
+                    </div>
+                    
+                    <div className="space-y-2">
+                      <Label htmlFor="new-user-last-name">Last Name</Label>
+                      <Input
+                        id="new-user-last-name"
+                        value={newUserData.lastName}
+                        onChange={(e) => setNewUserData(prev => ({ ...prev, lastName: e.target.value }))}
+                        placeholder="Doe"
+                      />
+                    </div>
+                    
+                    <div className="space-y-2">
+                      <Label htmlFor="new-user-display-name">Display Name</Label>
+                      <Input
+                        id="new-user-display-name"
+                        value={newUserData.displayName}
+                        onChange={(e) => setNewUserData(prev => ({ ...prev, displayName: e.target.value }))}
+                        placeholder="John D."
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2">
+                    <Button variant="outline" onClick={() => setIsCreateUserDialogOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button 
+                      onClick={() => {
+                        if (newUserData.email && newUserData.firstName && newUserData.lastName && newUserData.displayName) {
+                          createUserMutation.mutate(newUserData);
+                        }
+                      }}
+                      disabled={!newUserData.email || !newUserData.firstName || !newUserData.lastName || !newUserData.displayName || createUserMutation.isPending}
+                    >
+                      {createUserMutation.isPending ? 'Creating...' : 'Create User'}
+                    </Button>
+                  </div>
+                </DialogContent>
+              </Dialog>
+              
               <Dialog open={isAssignDialogOpen} onOpenChange={setIsAssignDialogOpen}>
                 <DialogTrigger asChild>
                   <Button>

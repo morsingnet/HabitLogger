@@ -678,6 +678,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Create new user (admin only)
+  app.post("/api/admin/users", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      
+      // Check if user is admin
+      const isAdmin = await storage.isUserAdmin(userId);
+      if (!isAdmin) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      
+      const { email, firstName, lastName, displayName } = req.body;
+      
+      if (!email || !firstName || !lastName || !displayName) {
+        return res.status(400).json({ message: "All fields are required: email, firstName, lastName, displayName" });
+      }
+      
+      // Check if user with this email already exists
+      const existingUser = await storage.getUserByEmail(email);
+      if (existingUser) {
+        return res.status(400).json({ message: "User with this email already exists" });
+      }
+      
+      // Create new user with a generated ID
+      const newUser = await storage.createUser({
+        email,
+        firstName,
+        lastName,
+      });
+      
+      // Add user to their default pod with the specified display name
+      await storage.updateDefaultPodDisplayName(newUser.id, displayName);
+      
+      res.json(newUser);
+    } catch (error) {
+      console.error("Error creating new user:", error);
+      res.status(500).json({ message: "Failed to create new user" });
+    }
+  });
+
   // Get pod members (admin or pod owner only)
   app.get("/api/admin/pods/:podId/members", isAuthenticated, async (req: any, res) => {
     try {

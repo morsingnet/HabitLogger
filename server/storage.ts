@@ -35,7 +35,7 @@ import {
   type InsertWeeklyNotes
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, gte, lte, inArray, sql } from "drizzle-orm";
+import { eq, and, gte, lte, inArray, sql, desc } from "drizzle-orm";
 
 // Interface for storage operations
 export interface IStorage {
@@ -91,7 +91,11 @@ export interface IStorage {
   
   // Admin operations
   getAllPods(): Promise<(Pod & { owner: User, memberCount: number })[]>;
+  getAllUsers(): Promise<User[]>;
   isUserAdmin(userId: string): Promise<boolean>;
+  getUserByEmail(email: string): Promise<User | undefined>;
+  createUser(userData: { email: string; firstName: string; lastName: string }): Promise<User>;
+  updateDefaultPodDisplayName(userId: string, displayName: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -548,9 +552,55 @@ export class DatabaseStorage implements IStorage {
     }));
   }
 
+  async getAllUsers(): Promise<User[]> {
+    return await db.select().from(users).orderBy(desc(users.createdAt));
+  }
+
   async isUserAdmin(userId: string): Promise<boolean> {
     const user = await this.getUser(userId);
     return user?.isAdmin || false;
+  }
+
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user;
+  }
+
+  async createUser(userData: { email: string; firstName: string; lastName: string }): Promise<User> {
+    const [newUser] = await db
+      .insert(users)
+      .values({
+        ...userData,
+        id: sql`gen_random_uuid()`,
+      })
+      .returning();
+
+    // Auto-create a default pod for the new user
+    await this.ensureUserHasDefaultPod(newUser.id);
+    
+    return newUser;
+  }
+
+  async updateDefaultPodDisplayName(userId: string, displayName: string): Promise<void> {
+    // Find the user's default pod (the one they own)
+    const [userPod] = await db
+      .select({ id: pods.id })
+      .from(pods)
+      .where(eq(pods.ownerId, userId))
+      .limit(1);
+    
+    if (userPod) {
+      // Update the display name in their default pod
+      await db
+        .update(podMembers)
+        .set({ displayName })
+        .where(
+          and(
+            eq(podMembers.podId, userPod.id),
+            eq(podMembers.userId, userId)
+          )
+        );
+    }
   }
 
   async getAllUsers(): Promise<User[]> {
