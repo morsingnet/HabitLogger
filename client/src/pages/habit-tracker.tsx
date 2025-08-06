@@ -736,7 +736,11 @@ export default function HabitTracker() {
       return response.json();
     },
     enabled: isAuthenticated && !!selectedPodId,
-    refetchInterval: 5000, // Check every 5 seconds
+    refetchInterval: (data) => {
+      // Update every 100ms when timer is running for real-time countdown
+      // Update every 5 seconds when timer is not running
+      return data?.status === 'running' ? 100 : 5000;
+    },
   });
 
   // Fetch weekly attendance for pod members (current week only)
