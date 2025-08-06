@@ -91,11 +91,16 @@ function SortableHabitRow({
   };
 
   return (
-    <div ref={setNodeRef} style={style} className="contents group" data-habit-id={habit.id}>
+    <>
       {/* Habit Name Cell */}
-      <div className="flex items-center space-x-2 p-2 bg-slate-50 rounded">
+      <div 
+        ref={setNodeRef} 
+        style={style}
+        {...attributes}
+        className="flex items-center space-x-2 p-2 bg-slate-50 rounded min-h-[3rem]"
+        data-habit-id={habit.id}
+      >
         <div
-          {...attributes}
           {...listeners}
           className="cursor-grab active:cursor-grabbing p-1 text-slate-400 hover:text-slate-600"
           onClick={() => console.log('Grip clicked for habit:', habit.id)}
@@ -183,7 +188,7 @@ function SortableHabitRow({
           ({habitStat?.percentage || 0}%)
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
