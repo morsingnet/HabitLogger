@@ -8,6 +8,7 @@ import { Check, ChevronLeft, ChevronRight, Download, LogOut, Plus, X, Users, Tar
 import {
   DndContext,
   closestCenter,
+  rectIntersection,
   KeyboardSensor,
   PointerSensor,
   useSensor,
@@ -945,21 +946,52 @@ export default function HabitTracker() {
     },
   });
 
+  // State for optimistic drag updates
+  const [draggedItems, setDraggedItems] = useState<Habit[] | null>(null);
+
+  // Get the current habit order (either the optimistic update or the actual data)
+  const currentHabits = draggedItems || habits;
+
   // Drag end handler for reordering habits
   const handleDragEnd = useCallback((event: DragEndEvent) => {
     const { active, over } = event;
     
+    // Reset cursor
+    document.body.style.cursor = '';
+    
     if (over && active.id !== over.id) {
-      const oldIndex = habits.findIndex((habit) => habit.id === active.id);
-      const newIndex = habits.findIndex((habit) => habit.id === over.id);
+      const oldIndex = currentHabits.findIndex((habit) => habit.id === active.id);
+      const newIndex = currentHabits.findIndex((habit) => habit.id === over.id);
 
       if (oldIndex !== -1 && newIndex !== -1) {
-        const newOrder = arrayMove(habits, oldIndex, newIndex);
+        const newOrder = arrayMove(currentHabits, oldIndex, newIndex);
+        
+        // Optimistically update the UI
+        setDraggedItems(newOrder);
+        
+        // Send to backend
         const habitIds = newOrder.map(habit => habit.id);
-        reorderHabitsMutation.mutate(habitIds);
+        reorderHabitsMutation.mutate(habitIds, {
+          onSuccess: () => {
+            // Clear optimistic update when successful
+            setDraggedItems(null);
+          },
+          onError: () => {
+            // Revert optimistic update on error
+            setDraggedItems(null);
+            toast({
+              title: "Error",
+              description: "Failed to reorder habits",
+              variant: "destructive"
+            });
+          }
+        });
       }
+    } else {
+      // Clear optimistic update if drag was cancelled
+      setDraggedItems(null);
     }
-  }, [habits, reorderHabitsMutation]);
+  }, [currentHabits, reorderHabitsMutation, toast]);
 
   // Toggle habit completion mutation
   const toggleHabitMutation = useMutation({
@@ -2429,8 +2461,14 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
             <div className="hidden md:block overflow-x-auto">
               <DndContext
                 sensors={sensors}
-                collisionDetection={closestCenter}
+                collisionDetection={rectIntersection}
                 onDragEnd={handleDragEnd}
+                onDragStart={() => {
+                  document.body.style.cursor = 'grabbing';
+                }}
+                onDragCancel={() => {
+                  document.body.style.cursor = '';
+                }}
               >
                 <div className="grid gap-2 min-w-[900px]" style={{ gridTemplateColumns: "2fr 80px repeat(7, 1fr) 120px" }}>
                   {/* Header Row */}
@@ -2449,8 +2487,8 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                   <div className="font-medium text-slate-700 text-sm text-center p-2">Progress</div>
 
                   {/* Desktop Habit Rows */}
-                  <SortableContext items={habits.map(h => h.id)} strategy={verticalListSortingStrategy}>
-                    {habits.map((habit) => {
+                  <SortableContext items={currentHabits.map(h => h.id)} strategy={verticalListSortingStrategy}>
+                    {currentHabits.map((habit) => {
                       const habitStat = stats.habitStats?.find(s => s.id === habit.id);
                       return (
                         <SortableHabitRow
@@ -2477,11 +2515,17 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
             <div className="md:hidden space-y-4">
               <DndContext
                 sensors={sensors}
-                collisionDetection={closestCenter}
+                collisionDetection={rectIntersection}
                 onDragEnd={handleDragEnd}
+                onDragStart={() => {
+                  document.body.style.cursor = 'grabbing';
+                }}
+                onDragCancel={() => {
+                  document.body.style.cursor = '';
+                }}
               >
-                <SortableContext items={habits.map(h => h.id)} strategy={verticalListSortingStrategy}>
-                  {habits.map((habit) => {
+                <SortableContext items={currentHabits.map(h => h.id)} strategy={verticalListSortingStrategy}>
+                  {currentHabits.map((habit) => {
                     const habitStat = stats.habitStats?.find(s => s.id === habit.id);
                     return (
                       <SortableHabitCard
