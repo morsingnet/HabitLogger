@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -98,6 +98,8 @@ function SortableHabitRow({
           {...attributes}
           {...listeners}
           className="cursor-grab active:cursor-grabbing p-1 text-slate-400 hover:text-slate-600"
+          onClick={() => console.log('Grip clicked for habit:', habit.id)}
+          onMouseDown={() => console.log('Grip mouse down for habit:', habit.id)}
         >
           <GripVertical className="w-4 h-4" />
         </div>
@@ -488,11 +490,11 @@ export default function HabitTracker() {
   const { toast } = useToast();
   const { user, isAuthenticated, isLoading } = useAuth();
 
-  // Drag and drop sensors
+  // Drag and drop sensors with more permissive activation
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
-        distance: 8, // Require 8px movement before activating drag
+        distance: 1, // Very small distance to activate drag easily
       },
     }),
     useSensor(KeyboardSensor, {
@@ -2463,10 +2465,12 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                 sensors={sensors}
                 collisionDetection={rectIntersection}
                 onDragEnd={handleDragEnd}
-                onDragStart={() => {
+                onDragStart={(event) => {
+                  console.log('Desktop drag started:', event.active.id);
                   document.body.style.cursor = 'grabbing';
                 }}
                 onDragCancel={() => {
+                  console.log('Desktop drag cancelled');
                   document.body.style.cursor = '';
                 }}
               >
