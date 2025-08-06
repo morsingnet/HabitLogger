@@ -119,14 +119,16 @@ The application uses optimistic updates for habit completions and implements pro
 
 ## Recent Changes
 
-- **August 6, 2025**: Implemented drag-and-drop habit reordering functionality
-  - Added @dnd-kit library integration with pointer and keyboard sensors
-  - Created SortableHabitRow component for desktop grid layout with grip handles
-  - Created SortableHabitCard component for mobile card layout with grip handles  
+- **August 6, 2025**: Successfully implemented working drag-and-drop habit reordering functionality
+  - Added @dnd-kit library integration with pointer and keyboard sensors with 1px activation distance
+  - Created SortableHabitRow component for desktop grid layout with grip handles (⋮⋮ icon)
+  - Created SortableHabitCard component for mobile card layout with grip handles
   - Added backend endpoint `PATCH /api/pods/{podId}/members/{memberId}/habits/reorder` for persisting new order
-  - Fixed uninitialized variable errors by properly ordering function declarations
-  - Both desktop and mobile views now support intuitive drag-and-drop habit reordering
-  - New habit order is automatically saved and persists across sessions
+  - Fixed critical CSS Grid collision detection issue by restructuring drag components
+  - Resolved `overId: undefined` issue by moving drag attributes from `contents` wrapper to habit name cell
+  - Both desktop and mobile views now support smooth, intuitive drag-and-drop habit reordering
+  - New habit order is automatically saved and persists across sessions with optimistic updates
+  - Users can drag habits by grabbing the grip icon and dropping them in the desired position
 
 - **August 5, 2025**: Fixed weekly progress chart calculation accuracy issues
   - Resolved bug where current week showed 9% instead of 29% (10/35 completed) on progress chart
