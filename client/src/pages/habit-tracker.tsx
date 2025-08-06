@@ -492,6 +492,9 @@ export default function HabitTracker() {
   const habitNameTimersRef = useRef<Record<number, NodeJS.Timeout>>({});
   const { toast } = useToast();
   const { user, isAuthenticated, isLoading } = useAuth();
+  
+  // Local countdown state for real-time display
+  const [localCountdown, setLocalCountdown] = useState<number | null>(null);
 
   // Drag and drop sensors with more permissive activation
   const sensors = useSensors(
@@ -537,6 +540,8 @@ export default function HabitTracker() {
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
+
+  // Remove this - will add it after timerSession is defined
   
   // Redirect to login if not authenticated
   useEffect(() => {
@@ -736,12 +741,32 @@ export default function HabitTracker() {
       return response.json();
     },
     enabled: isAuthenticated && !!selectedPodId,
-    refetchInterval: (data) => {
-      // Update every 100ms when timer is running for real-time countdown
-      // Update every 5 seconds when timer is not running
-      return data?.status === 'running' ? 100 : 5000;
-    },
+    refetchInterval: 1000, // Check every 1 second for server sync
   });
+
+  // Real-time countdown timer effect
+  useEffect(() => {
+    if (!timerSession) {
+      setLocalCountdown(null);
+      return;
+    }
+
+    // Initialize local countdown with server data
+    setLocalCountdown(timerSession.remainingSeconds);
+
+    if (timerSession.status === 'running') {
+      const interval = setInterval(() => {
+        setLocalCountdown(prev => {
+          if (prev === null || prev <= 0) {
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000); // Update every second for smooth countdown
+
+      return () => clearInterval(interval);
+    }
+  }, [timerSession]);
 
   // Fetch weekly attendance for pod members (current week only)
   const { data: weeklyAttendance = [], isLoading: attendanceLoading } = useQuery<WeeklyAttendance[]>({
@@ -1991,9 +2016,9 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                         </div>
                         {timerSession && (
                           <div className="text-lg font-mono font-bold text-slate-900">
-                            {formatTime(timerSession.remainingSeconds || 0)}
+                            {formatTime(localCountdown || timerSession.remainingSeconds || 0)}
                             <div className="text-xs text-slate-500">
-                              Status: {timerSession.status} | Remaining: {timerSession.remainingSeconds}s
+                              Status: {timerSession.status} | Remaining: {localCountdown || timerSession.remainingSeconds}s
                             </div>
                           </div>
                         )}
