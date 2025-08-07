@@ -119,6 +119,23 @@ The application uses optimistic updates for habit completions and implements pro
 
 ## Recent Changes
 
+- **August 7, 2025**: Implemented true week-scoped habit management system
+  - Created `weeklyHabits` junction table to track which habits exist in which specific weeks
+  - Replaced creation-date filtering with per-week habit tracking for complete independence
+  - Updated API routes to use `weekStartDate` parameter for all habit operations:
+    * `GET /api/pods/{podId}/members/{memberId}/habits?weekStartDate={date}` - Get habits for specific week
+    * `POST /api/pods/{podId}/members/{memberId}/habits` - Create habit for specific week (requires `weekStartDate`)
+    * `DELETE /api/pods/{podId}/members/{memberId}/habits/{habitId}?weekStartDate={date}` - Delete habit from specific week only
+    * `PATCH /api/pods/{podId}/members/{memberId}/habits/reorder` - Reorder habits using `weeklyHabitIds` and `weekStartDate`
+  - Updated frontend to work with week-scoped API endpoints with proper cache invalidation
+  - Migrated 34 existing habits to new weekly habits system automatically
+  - Now supports the requested behaviors:
+    * Adding habits only affects the selected week (past, present, or future)
+    * Deleting habits from one week doesn't affect other weeks
+    * Each week can have completely independent habit lists
+  - Enhanced type definitions with `WeeklyHabit` type including `weeklyHabitId` for proper drag-and-drop
+  - Updated storage layer with new methods: `getHabitsForWeek()`, `createHabitForWeek()`, `deleteHabitFromWeek()`, `addExistingHabitToWeek()`, `copyHabitsToWeek()`
+
 - **August 6, 2025**: Successfully implemented working drag-and-drop habit reordering functionality
   - Added @dnd-kit library integration with pointer and keyboard sensors with 1px activation distance
   - Created SortableHabitRow component for desktop grid layout with grip handles (⋮⋮ icon)

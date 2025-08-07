@@ -593,12 +593,12 @@ export default function HabitTracker() {
   });
 
   // Fetch habits for selected member (week-scoped)
-  const { data: habits = [], isLoading: habitsLoading } = useQuery<Habit[]>({
-    queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits", weekRange.end],
+  const { data: habits = [], isLoading: habitsLoading } = useQuery<(Habit & { weeklyHabitId: number; order: number })[]>({
+    queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits", weekRange.start],
     queryFn: async () => {
-      // Pass the end date of the current week as maxDate to only show habits created up to this week
-      const maxDate = weekRange.end; // Use end date of the week being viewed
-      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/habits?maxDate=${maxDate}`, {
+      // Pass the start date of the current week to get habits for this specific week
+      const weekStartDate = weekRange.start; // Use start date of the week being viewed
+      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/habits?weekStartDate=${weekStartDate}`, {
         credentials: 'include'
       });
       if (!response.ok) {
@@ -606,7 +606,7 @@ export default function HabitTracker() {
       }
       return response.json();
     },
-    enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId && !!weekRange?.end,
+    enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId && !!weekRange?.start,
   });
 
   // Memoize quarter calculations
@@ -873,7 +873,7 @@ export default function HabitTracker() {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits", weekRange.start] });
     },
     onError: (error) => {
       if (isUnauthorizedError(error)) {
@@ -898,11 +898,15 @@ export default function HabitTracker() {
   // Create habit mutation
   const createHabitMutation = useMutation({
     mutationFn: async ({ name, weeklyTarget }: { name: string; weeklyTarget: number }) => {
-      const response = await apiRequest("POST", `/api/pods/${selectedPodId}/members/${selectedMemberId}/habits`, { name, weeklyTarget });
+      const response = await apiRequest("POST", `/api/pods/${selectedPodId}/members/${selectedMemberId}/habits`, { 
+        name, 
+        weeklyTarget, 
+        weekStartDate: weekRange.start 
+      });
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits", weekRange.start] });
     },
     onError: (error) => {
       if (isUnauthorizedError(error)) {
@@ -927,11 +931,11 @@ export default function HabitTracker() {
   // Delete habit mutation
   const deleteHabitMutation = useMutation({
     mutationFn: async (id: number) => {
-      const response = await apiRequest("DELETE", `/api/habits/${id}`, {});
+      const response = await apiRequest("DELETE", `/api/pods/${selectedPodId}/members/${selectedMemberId}/habits/${id}?weekStartDate=${weekRange.start}`, {});
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits", weekRange.start] });
     },
     onError: (error) => {
       if (isUnauthorizedError(error)) {
@@ -955,12 +959,15 @@ export default function HabitTracker() {
 
   // Reorder habits mutation
   const reorderHabitsMutation = useMutation({
-    mutationFn: async (habitIds: number[]) => {
-      const response = await apiRequest("PATCH", `/api/pods/${selectedPodId}/members/${selectedMemberId}/habits/reorder`, { habitIds });
+    mutationFn: async (weeklyHabitIds: number[]) => {
+      const response = await apiRequest("PATCH", `/api/pods/${selectedPodId}/members/${selectedMemberId}/habits/reorder`, { 
+        weeklyHabitIds, 
+        weekStartDate: weekRange.start 
+      });
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits", weekRange.start] });
     },
     onError: (error) => {
       if (isUnauthorizedError(error)) {
@@ -983,7 +990,7 @@ export default function HabitTracker() {
   });
 
   // State for optimistic drag updates
-  const [draggedItems, setDraggedItems] = useState<Habit[] | null>(null);
+  const [draggedItems, setDraggedItems] = useState<(Habit & { weeklyHabitId: number; order: number })[] | null>(null);
 
   // Get the current habit order (either the optimistic update or the actual data)
   const currentHabits = draggedItems || habits;
@@ -1006,8 +1013,8 @@ export default function HabitTracker() {
         setDraggedItems(newOrder);
         
         // Send to backend
-        const habitIds = newOrder.map(habit => habit.id);
-        reorderHabitsMutation.mutate(habitIds, {
+        const weeklyHabitIds = newOrder.map(habit => habit.weeklyHabitId);
+        reorderHabitsMutation.mutate(weeklyHabitIds, {
           onSuccess: () => {
             // Clear optimistic update when successful
             setDraggedItems(null);

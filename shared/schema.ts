@@ -65,6 +65,19 @@ export const habits = pgTable("habits", {
   createdDate: date("created_date").notNull().default(sql`CURRENT_DATE`),
 });
 
+// Junction table to track which habits exist in which weeks
+export const weeklyHabits = pgTable("weekly_habits", {
+  id: serial("id").primaryKey(),
+  habitId: integer("habit_id").notNull().references(() => habits.id, { onDelete: 'cascade' }),
+  podMemberId: varchar("pod_member_id").notNull().references(() => podMembers.id, { onDelete: 'cascade' }),
+  weekStartDate: date("week_start_date").notNull(), // Monday of the week
+  order: integer("order").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  habitWeekUnique: unique("habit_week_unique").on(table.habitId, table.weekStartDate),
+  weeklyHabitsIdx: index("weekly_habits_idx").on(table.podMemberId, table.weekStartDate),
+}));
+
 export const habitCompletions = pgTable("habit_completions", {
   id: serial("id").primaryKey(),
   habitId: integer("habit_id").notNull(),
@@ -161,6 +174,12 @@ export const insertPodMemberSchema = createInsertSchema(podMembers).omit({
 
 export const insertHabitSchema = createInsertSchema(habits).omit({
   id: true,
+  createdDate: true,
+});
+
+export const insertWeeklyHabitSchema = createInsertSchema(weeklyHabits).omit({
+  id: true,
+  createdAt: true,
 });
 
 export const updateHabitSchema = createInsertSchema(habits).omit({
@@ -211,6 +230,8 @@ export type InsertPodMember = z.infer<typeof insertPodMemberSchema>;
 export type InsertHabit = z.infer<typeof insertHabitSchema>;
 export type UpdateHabit = z.infer<typeof updateHabitSchema>;
 export type Habit = typeof habits.$inferSelect;
+export type InsertWeeklyHabit = z.infer<typeof insertWeeklyHabitSchema>;
+export type WeeklyHabit = typeof weeklyHabits.$inferSelect;
 export type InsertHabitCompletion = z.infer<typeof insertHabitCompletionSchema>;
 export type HabitCompletion = typeof habitCompletions.$inferSelect;
 export type InsertDailyNotes = z.infer<typeof insertDailyNotesSchema>;

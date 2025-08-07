@@ -3,6 +3,7 @@ import {
   pods,
   podMembers,
   habits,
+  weeklyHabits,
   habitCompletions,
   dailyNotes,
   quarterlyGoals,
@@ -19,6 +20,8 @@ import {
   type Habit,
   type InsertHabit,
   type UpdateHabit,
+  type WeeklyHabit,
+  type InsertWeeklyHabit,
   type HabitCompletion,
   type InsertHabitCompletion,
   type DailyNotes,
@@ -52,10 +55,12 @@ export interface IStorage {
   getCurrentPodMember(userId: string, podId: string): Promise<PodMember | undefined>;
   
   // Habit operations
-  getHabits(podMemberId: string, maxDate?: string): Promise<Habit[]>;
-  createHabit(habit: InsertHabit): Promise<Habit>;
+  getHabitsForWeek(podMemberId: string, weekStartDate: string): Promise<(Habit & { weeklyHabitId: number; order: number })[]>;
+  createHabitForWeek(habit: InsertHabit, weekStartDate: string): Promise<Habit>;
   updateHabit(id: number, updates: UpdateHabit): Promise<Habit | undefined>;
-  deleteHabit(id: number, podMemberId: string): Promise<boolean>;
+  deleteHabitFromWeek(habitId: number, podMemberId: string, weekStartDate: string): Promise<boolean>;
+  addExistingHabitToWeek(habitId: number, podMemberId: string, weekStartDate: string, order: number): Promise<WeeklyHabit>;
+  copyHabitsToWeek(podMemberId: string, fromWeekStart: string, toWeekStart: string): Promise<WeeklyHabit[]>;
   
   // Habit completion operations
   getHabitCompletions(habitId: number, date: string): Promise<HabitCompletion | undefined>;
@@ -97,7 +102,7 @@ export interface IStorage {
   createUser(userData: { email: string; firstName: string; lastName: string }): Promise<User>;
   updateDefaultPodDisplayName(userId: string, displayName: string): Promise<void>;
   updatePodName(podId: string, name: string): Promise<Pod>;
-  reorderHabits(memberId: string, habitIds: number[]): Promise<void>;
+  reorderHabitsForWeek(memberId: string, weekStartDate: string, weeklyHabitIds: number[]): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -218,28 +223,41 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Habit operations
-  async getHabits(podMemberId: string, maxDate?: string): Promise<Habit[]> {
-    // Build the where conditions
-    let whereConditions = eq(habits.podMemberId, podMemberId);
-    
-    // If maxDate is provided, only return habits created on or before that date
-    if (maxDate) {
-      whereConditions = and(
-        eq(habits.podMemberId, podMemberId),
-        lte(habits.createdDate, maxDate)
-      ) as any;
-    }
-    
+  async getHabitsForWeek(podMemberId: string, weekStartDate: string): Promise<(Habit & { weeklyHabitId: number; order: number })[]> {
     const results = await db
-      .select()
-      .from(habits)
-      .where(whereConditions)
-      .orderBy(habits.order, habits.id);
+      .select({
+        id: habits.id,
+        name: habits.name,
+        podMemberId: habits.podMemberId,
+        weeklyTarget: habits.weeklyTarget,
+        createdDate: habits.createdDate,
+        weeklyHabitId: weeklyHabits.id,
+        order: weeklyHabits.order,
+      })
+      .from(weeklyHabits)
+      .innerJoin(habits, eq(habits.id, weeklyHabits.habitId))
+      .where(
+        and(
+          eq(weeklyHabits.podMemberId, podMemberId),
+          eq(weeklyHabits.weekStartDate, weekStartDate)
+        )
+      )
+      .orderBy(weeklyHabits.order, habits.id);
     return results;
   }
 
-  async createHabit(habit: InsertHabit): Promise<Habit> {
+  async createHabitForWeek(habit: InsertHabit, weekStartDate: string): Promise<Habit> {
+    // Create the habit record
     const [newHabit] = await db.insert(habits).values(habit).returning();
+    
+    // Create the weekly habit record
+    await db.insert(weeklyHabits).values({
+      habitId: newHabit.id,
+      podMemberId: habit.podMemberId,
+      weekStartDate,
+      order: habit.order || 0,
+    });
+    
     return newHabit;
   }
 
@@ -252,12 +270,54 @@ export class DatabaseStorage implements IStorage {
     return updatedHabit;
   }
 
-  async deleteHabit(id: number, podMemberId: string): Promise<boolean> {
+  async deleteHabitFromWeek(habitId: number, podMemberId: string, weekStartDate: string): Promise<boolean> {
     const result = await db
-      .delete(habits)
-      .where(and(eq(habits.id, id), eq(habits.podMemberId, podMemberId)))
+      .delete(weeklyHabits)
+      .where(
+        and(
+          eq(weeklyHabits.habitId, habitId),
+          eq(weeklyHabits.podMemberId, podMemberId),
+          eq(weeklyHabits.weekStartDate, weekStartDate)
+        )
+      )
       .returning();
     return result.length > 0;
+  }
+
+  async addExistingHabitToWeek(habitId: number, podMemberId: string, weekStartDate: string, order: number): Promise<WeeklyHabit> {
+    const [weeklyHabit] = await db
+      .insert(weeklyHabits)
+      .values({
+        habitId,
+        podMemberId,
+        weekStartDate,
+        order,
+      })
+      .returning();
+    return weeklyHabit;
+  }
+
+  async copyHabitsToWeek(podMemberId: string, fromWeekStart: string, toWeekStart: string): Promise<WeeklyHabit[]> {
+    // Get habits from the source week
+    const sourceHabits = await this.getHabitsForWeek(podMemberId, fromWeekStart);
+    
+    // Create weekly habit records for the target week
+    const newWeeklyHabits: InsertWeeklyHabit[] = sourceHabits.map(habit => ({
+      habitId: habit.id,
+      podMemberId,
+      weekStartDate: toWeekStart,
+      order: habit.order,
+    }));
+    
+    if (newWeeklyHabits.length === 0) return [];
+    
+    const result = await db
+      .insert(weeklyHabits)
+      .values(newWeeklyHabits)
+      .onConflictDoNothing() // In case habits already exist for this week
+      .returning();
+    
+    return result;
   }
 
   // Habit completion operations
@@ -629,16 +689,17 @@ export class DatabaseStorage implements IStorage {
     return updatedPod;
   }
 
-  async reorderHabits(memberId: string, habitIds: number[]): Promise<void> {
-    // Update the order field for each habit based on its position in the array
-    const updatePromises = habitIds.map((habitId, index) =>
+  async reorderHabitsForWeek(memberId: string, weekStartDate: string, weeklyHabitIds: number[]): Promise<void> {
+    // Update the order field for each weekly habit based on its position in the array
+    const updatePromises = weeklyHabitIds.map((weeklyHabitId, index) =>
       db
-        .update(habits)
+        .update(weeklyHabits)
         .set({ order: index })
         .where(
           and(
-            eq(habits.id, habitId),
-            eq(habits.podMemberId, memberId)
+            eq(weeklyHabits.id, weeklyHabitId),
+            eq(weeklyHabits.podMemberId, memberId),
+            eq(weeklyHabits.weekStartDate, weekStartDate)
           )
         )
     );

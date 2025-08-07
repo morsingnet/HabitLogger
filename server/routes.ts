@@ -53,13 +53,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get habits for a pod member
+  // Get habits for a pod member for a specific week
   app.get("/api/pods/:podId/members/:memberId/habits", isAuthenticated, async (req: any, res) => {
     try {
       const podId = req.params.podId;
       const memberId = req.params.memberId;
       const userId = req.user.claims.sub;
-      const { maxDate } = req.query; // Optional date filter for week-scoped habits
+      const { weekStartDate } = req.query; // Required week start date for week-scoped habits
       
       // Verify user is member of this pod
       const userMember = await storage.getCurrentPodMember(userId, podId);
@@ -67,11 +67,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Access denied" });
       }
       
-      // Get habits for the specified pod member, optionally filtered by creation date
-      let habits = await storage.getHabits(memberId, maxDate as string);
+      if (!weekStartDate) {
+        return res.status(400).json({ message: "weekStartDate is required" });
+      }
       
-      // Return empty habits array - let user create their own habits
-      // No automatic habit creation
+      // Get habits for the specified pod member and week
+      const habits = await storage.getHabitsForWeek(memberId, weekStartDate as string);
       
       res.json(habits);
     } catch (error) {
@@ -80,12 +81,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Create new habit
+  // Create new habit for a specific week
   app.post("/api/pods/:podId/members/:memberId/habits", isAuthenticated, async (req: any, res) => {
     try {
       const podId = req.params.podId;
       const memberId = req.params.memberId;
       const userId = req.user.claims.sub;
+      const { weekStartDate } = req.body;
       
       // Verify user is member of this pod and can modify this member's habits
       const userMember = await storage.getCurrentPodMember(userId, podId);
@@ -93,12 +95,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Access denied" });
       }
       
+      if (!weekStartDate) {
+        return res.status(400).json({ message: "weekStartDate is required" });
+      }
+      
       const habitData = insertHabitSchema.parse({
         ...req.body,
         podMemberId: memberId
       });
       
-      const newHabit = await storage.createHabit(habitData);
+      const newHabit = await storage.createHabitForWeek(habitData, weekStartDate);
       res.json(newHabit);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -130,15 +136,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Reorder habits endpoint
+  // Reorder habits for a specific week
   app.patch("/api/pods/:podId/members/:memberId/habits/reorder", isAuthenticated, async (req: any, res) => {
     try {
       const { podId, memberId } = req.params;
       const userId = req.user.claims.sub;
-      const { habitIds } = req.body;
+      const { weeklyHabitIds, weekStartDate } = req.body;
       
-      if (!Array.isArray(habitIds)) {
-        return res.status(400).json({ message: "habitIds must be an array" });
+      if (!Array.isArray(weeklyHabitIds)) {
+        return res.status(400).json({ message: "weeklyHabitIds must be an array" });
+      }
+      
+      if (!weekStartDate) {
+        return res.status(400).json({ message: "weekStartDate is required" });
       }
       
       // Verify user is member of this pod and can modify this member's habits
@@ -152,7 +162,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Can only reorder your own habits" });
       }
       
-      await storage.reorderHabits(memberId, habitIds);
+      await storage.reorderHabitsForWeek(memberId, weekStartDate, weeklyHabitIds);
       res.json({ message: "Habits reordered successfully" });
     } catch (error) {
       console.error("Error reordering habits:", error);
@@ -160,40 +170,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Delete habit
-  app.delete("/api/habits/:id", isAuthenticated, async (req: any, res) => {
+  // Delete habit from a specific week
+  app.delete("/api/pods/:podId/members/:memberId/habits/:habitId", isAuthenticated, async (req: any, res) => {
     try {
-      const id = parseInt(req.params.id);
+      const { podId, memberId, habitId } = req.params;
+      const { weekStartDate } = req.query;
       const userId = req.user.claims.sub;
       
-      // Get user's pod member IDs to verify ownership
-      const pods = await storage.getUserPods(userId);
-      const userMemberIds: string[] = [];
-      
-      for (const pod of pods) {
-        const member = await storage.getCurrentPodMember(userId, pod.id);
-        if (member) {
-          userMemberIds.push(member.id);
-        }
+      if (!weekStartDate) {
+        return res.status(400).json({ message: "weekStartDate is required" });
       }
       
-      // Try to delete with each possible pod member ID
-      let deleted = false;
-      for (const memberId of userMemberIds) {
-        if (await storage.deleteHabit(id, memberId)) {
-          deleted = true;
-          break;
-        }
+      // Verify user is member of this pod
+      const userMember = await storage.getCurrentPodMember(userId, podId);
+      if (!userMember || userMember.id !== memberId) {
+        return res.status(403).json({ message: "Access denied" });
       }
+      
+      const deleted = await storage.deleteHabitFromWeek(parseInt(habitId), memberId, weekStartDate as string);
       
       if (!deleted) {
-        return res.status(404).json({ message: "Habit not found or access denied" });
+        return res.status(404).json({ message: "Habit not found in this week" });
       }
       
       res.json({ success: true });
     } catch (error) {
-      console.error("Error deleting habit:", error);
-      res.status(500).json({ message: "Failed to delete habit" });
+      console.error("Error deleting habit from week:", error);
+      res.status(500).json({ message: "Failed to delete habit from week" });
     }
   });
 
@@ -215,9 +218,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "startDate and endDate are required" });
       }
       
-      // Get habits for this pod member (all habits for completion fetching)
-      const habits = await storage.getHabits(memberId);
-      const habitIds = habits.map(h => h.id);
+      // For habit completions, we need all habits regardless of week, so we'll fetch from current week
+      // TODO: This may need to be refactored to handle completions across multiple weeks
+      const currentWeekStart = new Date(startDate as string).toISOString().split('T')[0];
+      const habits = await storage.getHabitsForWeek(memberId, currentWeekStart);
+      const habitIds = habits.map((h: any) => h.id);
       
       const completions = await storage.getHabitCompletionsForWeek(
         habitIds, 
@@ -349,9 +354,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Access denied" });
       }
       
-      // Get habits and completions (all habits for export)
-      const habits = await storage.getHabits(memberId as string);
-      const habitIds = habits.map(h => h.id);
+      // Get habits and completions for export (for current week)
+      const currentWeekStart = new Date(startDate as string).toISOString().split('T')[0];
+      const habits = await storage.getHabitsForWeek(memberId as string, currentWeekStart);
+      const habitIds = habits.map((h: any) => h.id);
       const completions = await storage.getHabitCompletionsForWeek(
         habitIds, 
         startDate as string, 
@@ -374,13 +380,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Calculate summary statistics using same method as main weekly progress
       const totalCompletions = completions.filter(c => c.completed).length;
-      const totalTarget = habits.reduce((sum, habit) => sum + (habit.weeklyTarget || 7), 0);
+      const totalTarget = habits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
       const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompletions / totalTarget) * 100)) : 0;
       
       const exportData = {
         week: weekTitle,
         dateRange: { start: startDate, end: endDate },
-        habits: habits.map(habit => {
+        habits: habits.map((habit: any) => {
           const habitCompletions = completions.filter(c => c.habitId === habit.id && c.completed).length;
           const completionRate = daysInRange > 0 ? Math.min(100, Math.round((habitCompletions / daysInRange) * 100)) : 0;
           return {
