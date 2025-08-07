@@ -59,6 +59,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const podId = req.params.podId;
       const memberId = req.params.memberId;
       const userId = req.user.claims.sub;
+      const { maxDate } = req.query; // Optional date filter for week-scoped habits
       
       // Verify user is member of this pod
       const userMember = await storage.getCurrentPodMember(userId, podId);
@@ -66,8 +67,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Access denied" });
       }
       
-      // Get habits for the specified pod member
-      let habits = await storage.getHabits(memberId);
+      // Get habits for the specified pod member, optionally filtered by creation date
+      let habits = await storage.getHabits(memberId, maxDate as string);
       
       // Return empty habits array - let user create their own habits
       // No automatic habit creation
@@ -214,7 +215,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "startDate and endDate are required" });
       }
       
-      // Get habits for this pod member
+      // Get habits for this pod member (all habits for completion fetching)
       const habits = await storage.getHabits(memberId);
       const habitIds = habits.map(h => h.id);
       
@@ -348,7 +349,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Access denied" });
       }
       
-      // Get habits and completions
+      // Get habits and completions (all habits for export)
       const habits = await storage.getHabits(memberId as string);
       const habitIds = habits.map(h => h.id);
       const completions = await storage.getHabitCompletionsForWeek(

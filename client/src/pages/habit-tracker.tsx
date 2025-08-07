@@ -592,11 +592,13 @@ export default function HabitTracker() {
     enabled: isAuthenticated && !!selectedPodId,
   });
 
-  // Fetch habits for selected member
+  // Fetch habits for selected member (week-scoped)
   const { data: habits = [], isLoading: habitsLoading } = useQuery<Habit[]>({
-    queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits"],
+    queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits", weekRange.end],
     queryFn: async () => {
-      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/habits`, {
+      // Pass the end date of the current week as maxDate to only show habits created up to this week
+      const maxDate = weekRange.end; // Use end date of the week being viewed
+      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/habits?maxDate=${maxDate}`, {
         credentials: 'include'
       });
       if (!response.ok) {
@@ -604,7 +606,7 @@ export default function HabitTracker() {
       }
       return response.json();
     },
-    enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId,
+    enabled: isAuthenticated && !!selectedPodId && !!selectedMemberId && !!weekRange?.end,
   });
 
   // Memoize quarter calculations

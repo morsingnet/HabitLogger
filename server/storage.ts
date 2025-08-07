@@ -52,7 +52,7 @@ export interface IStorage {
   getCurrentPodMember(userId: string, podId: string): Promise<PodMember | undefined>;
   
   // Habit operations
-  getHabits(podMemberId: string): Promise<Habit[]>;
+  getHabits(podMemberId: string, maxDate?: string): Promise<Habit[]>;
   createHabit(habit: InsertHabit): Promise<Habit>;
   updateHabit(id: number, updates: UpdateHabit): Promise<Habit | undefined>;
   deleteHabit(id: number, podMemberId: string): Promise<boolean>;
@@ -218,11 +218,22 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Habit operations
-  async getHabits(podMemberId: string): Promise<Habit[]> {
+  async getHabits(podMemberId: string, maxDate?: string): Promise<Habit[]> {
+    // Build the where conditions
+    let whereConditions = eq(habits.podMemberId, podMemberId);
+    
+    // If maxDate is provided, only return habits created on or before that date
+    if (maxDate) {
+      whereConditions = and(
+        eq(habits.podMemberId, podMemberId),
+        lte(habits.createdDate, maxDate)
+      ) as any;
+    }
+    
     const results = await db
       .select()
       .from(habits)
-      .where(eq(habits.podMemberId, podMemberId))
+      .where(whereConditions)
       .orderBy(habits.order, habits.id);
     return results;
   }

@@ -62,6 +62,7 @@ export const habits = pgTable("habits", {
   podMemberId: varchar("pod_member_id").notNull().references(() => podMembers.id, { onDelete: 'cascade' }),
   order: integer("order").notNull().default(0),
   weeklyTarget: integer("weekly_target").notNull().default(7),
+  createdDate: date("created_date").notNull().default(sql`CURRENT_DATE`),
 });
 
 export const habitCompletions = pgTable("habit_completions", {
