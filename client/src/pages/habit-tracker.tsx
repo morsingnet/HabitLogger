@@ -1554,7 +1554,9 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
     });
 
     const totalCompleted = completions.filter(c => c.completed).length;
-    const totalTarget = habits.reduce((sum, habit) => sum + (habit.weeklyTarget || 7), 0);
+    // Calculate total target based on actual days with completion data and number of habits
+    const daysWithData = new Set(completions.map(c => c.date)).size;
+    const totalTarget = habits.length * daysWithData;
     const overallPercentage = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
     
 
@@ -1799,9 +1801,18 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                              completion.completed;
                                     });
                                     
-                                    // Calculate using same method as main stats: (total completed / total target) * 100
+                                    // Calculate based on actual days in week and number of habits
                                     const totalCompleted = weekCompletions.length;
-                                    const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
+                                    // Count actual days in this week that have completions data
+                                    const weekDaysWithData = new Set();
+                                    memberCompletions.forEach((completion: any) => {
+                                      const completionDate = new Date(completion.date);
+                                      if (completionDate >= weekStart && completionDate <= weekEnd) {
+                                        weekDaysWithData.add(completion.date);
+                                      }
+                                    });
+                                    const numDaysWithData = weekDaysWithData.size;
+                                    const totalTarget = memberHabits.length * numDaysWithData;
                                     const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
                                     
     
@@ -1827,25 +1838,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                   return isMatch;
                                 });
                                 
-                                // Fix: Override current week with accurate main stats when available
-                                // The quarterly data sometimes has incomplete data for certain weeks
-                                if (isCurrentWeekInChart && selectedMemberId && stats && currentWeekIndex >= 0) {
-                                  const currentMember = podMembers.find(m => m.id === selectedMemberId);
-                                  if (currentMember && stats.overallPercentage !== undefined) {
-                                    const oldValue = chartData[currentWeekIndex][currentMember.displayName];
-                                    // Only override if the values are significantly different (indicating incomplete quarterly data)
-                                    if (Math.abs(oldValue - stats.overallPercentage) > 5) {
-                                      console.log(`Overriding Week ${currentWeekIndex + 1} chart data with main stats:`, {
-                                        member: currentMember.displayName,
-                                        oldValue,
-                                        newValue: stats.overallPercentage,
-                                        weekStart: currentWeekStart.toISOString().split('T')[0],
-                                        weekEnd: currentWeekEnd.toISOString().split('T')[0]
-                                      });
-                                      chartData[currentWeekIndex][currentMember.displayName] = stats.overallPercentage;
-                                    }
-                                  }
-                                }
+
                                 
                                 // If current week is not in chart, add it
                                 if (!isCurrentWeekInChart && selectedMemberId && allMembersQuarterData.length > 0 && stats) {
@@ -1872,10 +1865,17 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                       });
                                       
                                       const totalCompleted = weekCompletions.length;
-                                      const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
+                                      // Count actual days in this week that have completions data
+                                      const weekDaysWithData = new Set();
+                                      memberCompletions.forEach((completion: any) => {
+                                        const completionDate = new Date(completion.date);
+                                        if (completionDate >= currentWeekStart && completionDate <= currentWeekEnd) {
+                                          weekDaysWithData.add(completion.date);
+                                        }
+                                      });
+                                      const numDaysWithData = weekDaysWithData.size;
+                                      const totalTarget = memberHabits.length * numDaysWithData;
                                       const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
-                                      
-
                                       
                                       currentWeekData[currentMember.displayName] = overallCompletionRate;
                                     }
@@ -1894,7 +1894,16 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                       });
                                       
                                       const totalCompleted = weekCompletions.length;
-                                      const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
+                                      // Count actual days in this week that have completions data  
+                                      const weekDaysWithData = new Set();
+                                      memberCompletions.forEach((completion: any) => {
+                                        const completionDate = new Date(completion.date);
+                                        if (completionDate >= currentWeekStart && completionDate <= currentWeekEnd) {
+                                          weekDaysWithData.add(completion.date);
+                                        }
+                                      });
+                                      const numDaysWithData = weekDaysWithData.size;
+                                      const totalTarget = memberHabits.length * numDaysWithData;
                                       const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
                                       
                                       currentWeekData[member.displayName] = overallCompletionRate;
