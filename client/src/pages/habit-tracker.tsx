@@ -1785,10 +1785,14 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                   const weekEnd = new Date(weekStart);
                                   weekEnd.setDate(weekEnd.getDate() + 6);
                                   
+                                  // Check if this week contains the current viewing week
+                                  const currentWeekStart = new Date(weekRange.start);
+                                  const isCurrentWeek = Math.abs(weekStart.getTime() - currentWeekStart.getTime()) < 24 * 60 * 60 * 1000;
+                                  
                                   const weekData: any = {
                                     week: `W${index + 1}`,
                                     date: weekStart.toISOString().split('T')[0],
-                                    isCurrentWeek: false
+                                    isCurrentWeek: isCurrentWeek
                                   };
                                   
                                   // Calculate progress for each pod member using same method as main weekly progress
@@ -1831,6 +1835,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                   const currentMember = podMembers.find(m => m.id === selectedMemberId);
                                   if (currentMember) {
                                     chartData[currentWeekIndex][currentMember.displayName] = stats.overallPercentage;
+                                    chartData[currentWeekIndex].isCurrentWeek = true; // Ensure this is marked correctly
                                   }
                                 }
                                 
