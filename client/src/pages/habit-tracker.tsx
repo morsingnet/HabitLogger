@@ -1559,14 +1559,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
     const totalTarget = habits.reduce((sum, habit) => sum + (habit.weeklyTarget || 7), 0);
     const overallPercentage = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
     
-    // Debug logging for main stats
-    console.log('Main Stats:', {
-      totalCompleted,
-      totalTarget,
-      overallPercentage,
-      habitsCount: habits.length,
-      completionsCount: completions.length
-    });
+
     
 
     
@@ -1816,16 +1809,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                     const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
                                     const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
                                     
-                                    // Debug logging for chart calculation
-                                    if (member.id === selectedMemberId && index < 2) {
-                                      console.log(`Chart Week ${index + 1}:`, {
-                                        memberName: member.displayName,
-                                        totalCompleted,
-                                        totalTarget,
-                                        overallCompletionRate,
-                                        habits: memberHabits.map((h: any) => ({ name: h.name, target: h.weeklyTarget }))
-                                      });
-                                    }
+
                                     
     
                                     
@@ -1852,68 +1836,23 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                 
 
                                 
-                                // If current week is not in chart, add it
-                                if (!isCurrentWeekInChart && selectedMemberId && allMembersQuarterData.length > 0 && stats) {
+                                // If current week is not in chart, add it using main stats
+                                if (!isCurrentWeekInChart && selectedMemberId && stats) {
                                   const currentWeekData: any = {
                                     week: 'Current',
                                     date: weekRange.start,
                                     isCurrentWeek: true
                                   };
                                   
-                                  // Calculate current week using same method as chart for consistency
+                                  // Use the already calculated main stats percentage for consistency
                                   const currentMember = podMembers.find(m => m.id === selectedMemberId);
-                                  if (currentMember) {
-                                    // Find member data for current member
-                                    const currentMemberData = allMembersQuarterData.find(md => md.member.id === selectedMemberId);
-                                    if (currentMemberData) {
-                                      const { habits: memberHabits, completions: memberCompletions } = currentMemberData;
-                                      
-                                      // Filter completions for current week using same logic as chart
-                                      const weekCompletions = memberCompletions.filter((completion: any) => {
-                                        const completionDate = new Date(completion.date);
-                                        return completionDate >= currentWeekStart && 
-                                               completionDate <= currentWeekEnd && 
-                                               completion.completed;
-                                      });
-                                      
-                                      const totalCompleted = weekCompletions.length;
-                                      // Sum up individual habit weekly targets
-                                      const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
-                                      const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
-                                      
-                                      // Debug logging for current week chart calculation
-                                      console.log('Chart Current Week:', {
-                                        memberName: currentMember.displayName,
-                                        totalCompleted,
-                                        totalTarget,
-                                        overallCompletionRate,
-                                        habits: memberHabits.map((h: any) => ({ name: h.name, target: h.weeklyTarget }))
-                                      });
-                                      
-                                      currentWeekData[currentMember.displayName] = overallCompletionRate;
-                                    }
+                                  if (currentMember && stats) {
+                                    currentWeekData[currentMember.displayName] = stats.overallPercentage;
+
                                   }
                                   
-                                  // Also add other selected members if they exist in quarter data
-                                  allMembersQuarterData.forEach((memberData) => {
-                                    const { member, habits: memberHabits, completions: memberCompletions } = memberData;
-                                    if (member.id !== selectedMemberId) { // Skip current member as we already added them
-                                      // Filter completions for current week
-                                      const weekCompletions = memberCompletions.filter((completion: any) => {
-                                        const completionDate = new Date(completion.date);
-                                        return completionDate >= currentWeekStart && 
-                                               completionDate <= currentWeekEnd && 
-                                               completion.completed;
-                                      });
-                                      
-                                      const totalCompleted = weekCompletions.length;
-                                      // Sum up individual habit weekly targets
-                                      const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
-                                      const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
-                                      
-                                      currentWeekData[member.displayName] = overallCompletionRate;
-                                    }
-                                  });
+                                  // For other members, we'd need to calculate their current week stats too
+                                  // For now, just show the selected member's data
                                   
                                   // Insert current week at appropriate position based on date
                                   let insertIndex = chartData.length;
