@@ -1554,9 +1554,10 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
     });
 
     const totalCompleted = completions.filter(c => c.completed).length;
-    // Calculate total target based on actual days with completion data and number of habits
-    const daysWithData = new Set(completions.map(c => c.date)).size;
-    const totalTarget = habits.length * daysWithData;
+    // Calculate total target: number of habits × number of expected days for this week
+    // For week-scoped habit system, use the habits defined for this specific week
+    const expectedDaysInWeek = weekDates.length; // 7 days per week
+    const totalTarget = habits.length * expectedDaysInWeek;
     const overallPercentage = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
     
 
@@ -1801,18 +1802,10 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                              completion.completed;
                                     });
                                     
-                                    // Calculate based on actual days in week and number of habits
+                                    // Calculate: total completed / total target for this week
                                     const totalCompleted = weekCompletions.length;
-                                    // Count actual days in this week that have completions data
-                                    const weekDaysWithData = new Set();
-                                    memberCompletions.forEach((completion: any) => {
-                                      const completionDate = new Date(completion.date);
-                                      if (completionDate >= weekStart && completionDate <= weekEnd) {
-                                        weekDaysWithData.add(completion.date);
-                                      }
-                                    });
-                                    const numDaysWithData = weekDaysWithData.size;
-                                    const totalTarget = memberHabits.length * numDaysWithData;
+                                    const expectedDaysInWeek = 7; // 7 days per week
+                                    const totalTarget = memberHabits.length * expectedDaysInWeek;
                                     const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
                                     
     
@@ -1865,16 +1858,8 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                       });
                                       
                                       const totalCompleted = weekCompletions.length;
-                                      // Count actual days in this week that have completions data
-                                      const weekDaysWithData = new Set();
-                                      memberCompletions.forEach((completion: any) => {
-                                        const completionDate = new Date(completion.date);
-                                        if (completionDate >= currentWeekStart && completionDate <= currentWeekEnd) {
-                                          weekDaysWithData.add(completion.date);
-                                        }
-                                      });
-                                      const numDaysWithData = weekDaysWithData.size;
-                                      const totalTarget = memberHabits.length * numDaysWithData;
+                                      const expectedDaysInWeek = 7; // 7 days per week
+                                      const totalTarget = memberHabits.length * expectedDaysInWeek;
                                       const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
                                       
                                       currentWeekData[currentMember.displayName] = overallCompletionRate;
@@ -1894,16 +1879,8 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                       });
                                       
                                       const totalCompleted = weekCompletions.length;
-                                      // Count actual days in this week that have completions data  
-                                      const weekDaysWithData = new Set();
-                                      memberCompletions.forEach((completion: any) => {
-                                        const completionDate = new Date(completion.date);
-                                        if (completionDate >= currentWeekStart && completionDate <= currentWeekEnd) {
-                                          weekDaysWithData.add(completion.date);
-                                        }
-                                      });
-                                      const numDaysWithData = weekDaysWithData.size;
-                                      const totalTarget = memberHabits.length * numDaysWithData;
+                                      const expectedDaysInWeek = 7; // 7 days per week  
+                                      const totalTarget = memberHabits.length * expectedDaysInWeek;
                                       const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
                                       
                                       currentWeekData[member.displayName] = overallCompletionRate;
