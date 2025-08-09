@@ -119,6 +119,13 @@ The application uses optimistic updates for habit completions and implements pro
 
 ## Recent Changes
 
+- **August 9, 2025**: Fixed progress chart data consistency issues
+  - Resolved chart displaying incorrect percentages (72%, 50%) while main stats showed correct 69%
+  - Implemented chart data override system to use main weekly progress calculations for current week
+  - Chart now uses same calculation method as main stats: total completed ÷ sum of individual habit weekly targets × 100
+  - Both main display and progress chart now show identical, accurate percentages based on individual habit targets
+  - Ensured single source of truth for progress calculations to prevent data inconsistencies
+
 - **August 7, 2025**: Implemented true week-scoped habit management system
   - Created `weeklyHabits` junction table to track which habits exist in which specific weeks
   - Replaced creation-date filtering with per-week habit tracking for complete independence
