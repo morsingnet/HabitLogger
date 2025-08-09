@@ -1835,52 +1835,6 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                 }
                                 
                                 return chartData;
-
-                                  qWeekEnd.setDate(qWeekEnd.getDate() + 6);
-                                  const isMatch = Math.abs(qWeek.getTime() - currentWeekStart.getTime()) < 24 * 60 * 60 * 1000;
-                                  if (isMatch) {
-                                    currentWeekIndex = index;
-                                  }
-                                  return isMatch;
-                                });
-                                
-
-                                
-
-                                
-                                // If current week is not in chart, add it using main stats
-                                if (!isCurrentWeekInChart && selectedMemberId && stats) {
-                                  const currentWeekData: any = {
-                                    week: 'Current',
-                                    date: weekRange.start,
-                                    isCurrentWeek: true
-                                  };
-                                  
-                                  // Use the already calculated main stats percentage for consistency
-                                  const currentMember = podMembers.find(m => m.id === selectedMemberId);
-                                  if (currentMember && stats) {
-                                    currentWeekData[currentMember.displayName] = stats.overallPercentage;
-
-                                  }
-                                  
-                                  // For other members, we'd need to calculate their current week stats too
-                                  // For now, just show the selected member's data
-                                  
-                                  // Insert current week at appropriate position based on date
-                                  let insertIndex = chartData.length;
-                                  for (let i = 0; i < chartData.length; i++) {
-                                    if (new Date(chartData[i].date) > currentWeekStart) {
-                                      insertIndex = i;
-                                      break;
-                                    }
-                                  }
-                                  chartData.splice(insertIndex, 0, currentWeekData);
-                                }
-                                
-                                
-
-                                
-                                return chartData;
                               })()}
                               margin={{ top: 5, right: 10, left: 10, bottom: 5 }}
                             >
