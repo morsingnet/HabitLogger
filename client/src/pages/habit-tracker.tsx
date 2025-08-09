@@ -1821,13 +1821,21 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                   return weekData;
                                 });
                                 
-                                // Check if current selected week is already in quarterly weeks
+                                // Override the current viewing week with accurate main stats data
                                 const currentWeekStart = new Date(weekRange.start);
-                                const currentWeekEnd = new Date(weekRange.end);
+                                const currentWeekIndex = quarterWeeks.findIndex(qWeek => 
+                                  Math.abs(qWeek.getTime() - currentWeekStart.getTime()) < 24 * 60 * 60 * 1000
+                                );
                                 
-                                let currentWeekIndex = -1;
-                                const isCurrentWeekInChart = quarterWeeks.some((qWeek, index) => {
-                                  const qWeekEnd = new Date(qWeek);
+                                if (currentWeekIndex >= 0 && selectedMemberId && stats) {
+                                  const currentMember = podMembers.find(m => m.id === selectedMemberId);
+                                  if (currentMember) {
+                                    chartData[currentWeekIndex][currentMember.displayName] = stats.overallPercentage;
+                                  }
+                                }
+                                
+                                return chartData;
+
                                   qWeekEnd.setDate(qWeekEnd.getDate() + 6);
                                   const isMatch = Math.abs(qWeek.getTime() - currentWeekStart.getTime()) < 24 * 60 * 60 * 1000;
                                   if (isMatch) {
@@ -1867,13 +1875,6 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                     }
                                   }
                                   chartData.splice(insertIndex, 0, currentWeekData);
-                                } else if (isCurrentWeekInChart && currentWeekIndex >= 0 && stats) {
-                                  // Current week is already in chart, override its value with main stats
-                                  const currentMember = podMembers.find(m => m.id === selectedMemberId);
-                                  if (currentMember) {
-                                    const originalValue = chartData[currentWeekIndex][currentMember.displayName];
-                                    chartData[currentWeekIndex][currentMember.displayName] = stats.overallPercentage;
-                                  }
                                 }
                                 
                                 
