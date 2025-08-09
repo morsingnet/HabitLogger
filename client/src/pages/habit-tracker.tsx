@@ -641,8 +641,12 @@ export default function HabitTracker() {
       // Fetch data only for selected progress members
       const selectedMembers = podMembers.filter(member => currentProgressMembers.includes(member.id));
       const memberDataPromises = selectedMembers.map(async (member) => {
+        // For quarterly data, we'll get all habits from the quarter by getting habits from each week
+        // For simplicity, let's use the current week's habits as a baseline
+        const currentWeekStart = weekRange.start;
+        
         const [habitsResponse, completionsResponse] = await Promise.all([
-          fetch(`/api/pods/${selectedPodId}/members/${member.id}/habits`, {
+          fetch(`/api/pods/${selectedPodId}/members/${member.id}/habits?weekStartDate=${currentWeekStart}`, {
             credentials: 'include'
           }),
           fetch(`/api/pods/${selectedPodId}/members/${member.id}/habit-completions?startDate=${startDate}&endDate=${endDate}`, {
