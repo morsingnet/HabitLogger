@@ -1717,7 +1717,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
           <div className="flex-1"> {/* Remove right padding since sidebar is now overlay */}
             {/* Goals and Timer Section */}
             <div className="bg-gradient-to-r from-indigo-50 to-blue-50 border-b border-slate-200">
-              <div className="max-w-4xl mx-auto px-4 py-4 space-y-4">
+              <div className="max-w-4xl mx-auto px-4 py-4 pb-2 space-y-4">
                 {/* Yearly Goals - Full Width */}
                 <GoalsCard
                   title={`${currentYear} Yearly Goals - ${podMembers.find(m => m.id === selectedMemberId)?.displayName}`}
@@ -2174,7 +2174,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
         </div>
       )}
 
-      <main className={`max-w-6xl mx-auto px-4 py-6 ${isTimerSticky ? 'pt-16' : ''}`}>
+      <main className={`max-w-6xl mx-auto px-4 py-4 ${isTimerSticky ? 'pt-16' : ''}`}>
         {/* Week Navigation */}
         <Card className="mb-4">
           <CardContent className="p-4">
