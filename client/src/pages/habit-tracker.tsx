@@ -1778,69 +1778,43 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                         <div className="h-40">
                           <ResponsiveContainer width="100%" height="100%">
                             <LineChart
-                              data={(() => {
-                                // Create chart data for all quarterly weeks
+                              data={quarterWeeks.map((weekStart, index) => {
+                                const weekEnd = new Date(weekStart);
+                                weekEnd.setDate(weekEnd.getDate() + 6);
                                 
-                                const chartData = quarterWeeks.map((weekStart, index) => {
-                                  const weekEnd = new Date(weekStart);
-                                  weekEnd.setDate(weekEnd.getDate() + 6);
+                                // Check if this week contains the current viewing week
+                                const currentWeekStart = new Date(weekRange.start);
+                                const isCurrentWeek = Math.abs(weekStart.getTime() - currentWeekStart.getTime()) < 24 * 60 * 60 * 1000;
+                                
+                                const weekData: any = {
+                                  week: `W${index + 1}`,
+                                  date: weekStart.toISOString().split('T')[0],
+                                  isCurrentWeek: isCurrentWeek
+                                };
+                                
+                                // Calculate progress for each pod member using the same method as weekly progress
+                                allMembersQuarterData.forEach((memberData) => {
+                                  const { member, habits: memberHabits, completions: memberCompletions } = memberData;
                                   
-                                  // Check if this week contains the current viewing week
-                                  const currentWeekStart = new Date(weekRange.start);
-                                  const isCurrentWeek = Math.abs(weekStart.getTime() - currentWeekStart.getTime()) < 24 * 60 * 60 * 1000;
-                                  
-                                  const weekData: any = {
-                                    week: `W${index + 1}`,
-                                    date: weekStart.toISOString().split('T')[0],
-                                    isCurrentWeek: isCurrentWeek
-                                  };
-                                  
-                                  // Calculate progress for each pod member using same method as main weekly progress
-                                  allMembersQuarterData.forEach((memberData) => {
-                                    const { member, habits: memberHabits, completions: memberCompletions } = memberData;
-                                    
-                                    // Filter completions for this week
-                                    const weekCompletions = memberCompletions.filter((completion: any) => {
-                                      const completionDate = new Date(completion.date);
-                                      return completionDate >= weekStart && 
-                                             completionDate <= weekEnd && 
-                                             completion.completed;
-                                    });
-                                    
-                                    // Calculate: total completed / total target for this week
-                                    const totalCompleted = weekCompletions.length;
-                                    // Sum up individual habit weekly targets
-                                    const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
-                                    const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
-                                    
-
-                                    
-    
-                                    
-
-                                    
-                                    weekData[member.displayName] = overallCompletionRate;
+                                  // Filter completions for this week
+                                  const weekCompletions = memberCompletions.filter((completion: any) => {
+                                    const completionDate = new Date(completion.date);
+                                    return completionDate >= weekStart && 
+                                           completionDate <= weekEnd && 
+                                           completion.completed;
                                   });
                                   
-                                  return weekData;
+                                  // Calculate using the same method as main weekly progress:
+                                  // total completed / sum of individual habit weekly targets × 100
+                                  const totalCompleted = weekCompletions.length;
+                                  const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
+                                  const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
+                                  
+                                  weekData[member.displayName] = overallCompletionRate;
                                 });
                                 
-                                // Override the current viewing week with accurate main stats data
-                                const currentWeekStart = new Date(weekRange.start);
-                                const currentWeekIndex = quarterWeeks.findIndex(qWeek => 
-                                  Math.abs(qWeek.getTime() - currentWeekStart.getTime()) < 24 * 60 * 60 * 1000
-                                );
-                                
-                                if (currentWeekIndex >= 0 && selectedMemberId && stats) {
-                                  const currentMember = podMembers.find(m => m.id === selectedMemberId);
-                                  if (currentMember) {
-                                    chartData[currentWeekIndex][currentMember.displayName] = stats.overallPercentage;
-                                    chartData[currentWeekIndex].isCurrentWeek = true; // Ensure this is marked correctly
-                                  }
-                                }
-                                
-                                return chartData;
-                              })()}
+                                return weekData;
+                              })}
                               margin={{ top: 5, right: 10, left: 10, bottom: 5 }}
                             >
                               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
