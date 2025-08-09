@@ -1559,6 +1559,15 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
     const totalTarget = habits.reduce((sum, habit) => sum + (habit.weeklyTarget || 7), 0);
     const overallPercentage = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
     
+    // Debug logging for main stats
+    console.log('Main Stats:', {
+      totalCompleted,
+      totalTarget,
+      overallPercentage,
+      habitsCount: habits.length,
+      completionsCount: completions.length
+    });
+    
 
     
     // Calculate streak (simplified - consecutive days with at least one habit completed)
@@ -1807,6 +1816,17 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                     const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
                                     const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
                                     
+                                    // Debug logging for chart calculation
+                                    if (member.id === selectedMemberId && index < 2) {
+                                      console.log(`Chart Week ${index + 1}:`, {
+                                        memberName: member.displayName,
+                                        totalCompleted,
+                                        totalTarget,
+                                        overallCompletionRate,
+                                        habits: memberHabits.map((h: any) => ({ name: h.name, target: h.weeklyTarget }))
+                                      });
+                                    }
+                                    
     
                                     
                                     weekData[member.displayName] = overallCompletionRate;
@@ -1860,6 +1880,15 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
                                       // Sum up individual habit weekly targets
                                       const totalTarget = memberHabits.reduce((sum: number, habit: any) => sum + (habit.weeklyTarget || 7), 0);
                                       const overallCompletionRate = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0;
+                                      
+                                      // Debug logging for current week chart calculation
+                                      console.log('Chart Current Week:', {
+                                        memberName: currentMember.displayName,
+                                        totalCompleted,
+                                        totalTarget,
+                                        overallCompletionRate,
+                                        habits: memberHabits.map((h: any) => ({ name: h.name, target: h.weeklyTarget }))
+                                      });
                                       
                                       currentWeekData[currentMember.displayName] = overallCompletionRate;
                                     }
