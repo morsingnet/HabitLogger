@@ -1418,7 +1418,7 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
       if (response.ok) {
         const existingHabits = await response.json();
         
-        // If no habits exist for this week, try auto-copying
+        // Only auto-copy if this is explicitly called from navigation (not individual habit interactions)
         if (existingHabits.length === 0) {
           console.log(`📋 No habits found for ${weekStartDate}, attempting auto-copy...`);
           
