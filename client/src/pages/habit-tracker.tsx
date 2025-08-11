@@ -593,7 +593,7 @@ export default function HabitTracker() {
   });
 
   // Fetch habits for selected member (week-scoped)
-  const { data: habits = [], isLoading: habitsLoading } = useQuery<(Habit & { weeklyHabitId: number; order: number })[]>({
+  const { data: habits = [], isLoading: habitsLoading, error: habitsError } = useQuery<(Habit & { weeklyHabitId: number; order: number })[]>({
     queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits", weekRange.start],
     queryFn: async () => {
       // Pass the start date of the current week to get habits for this specific week
@@ -2245,11 +2245,13 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
             
             {!habitsLoading && habits.length === 0 && (
               <div className="text-sm text-slate-500 mb-3">
-                No habits found. Pod: {selectedPodId || 'None'}, Member: {selectedMemberId || 'None'}, Week: {weekRange?.start || 'None'}
-                <br />
-                Query enabled: {String(isAuthenticated && !!selectedPodId && !!selectedMemberId && !!weekRange?.start)}
-                <br />
-                Auth: {String(isAuthenticated)}, PodId: {String(!!selectedPodId)}, MemberId: {String(!!selectedMemberId)}, WeekStart: {String(!!weekRange?.start)}
+                No habits found for this week. Try adding a new habit using the + button above.
+                {habitsError && (
+                  <>
+                    <br />
+                    <span className="text-red-600">Error: {habitsError instanceof Error ? habitsError.message : String(habitsError)}</span>
+                  </>
+                )}
               </div>
             )}
             
