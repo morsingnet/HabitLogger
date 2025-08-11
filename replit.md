@@ -120,6 +120,7 @@ The application uses optimistic updates for habit completions and implements pro
 ## Recent Changes
 
 - **August 11, 2025**: Implemented controlled automatic habit template copying
+  - Fixed critical bug where clicking individual habits triggered unwanted automatic copying
   - Added intelligent habit template copying that only triggers during week navigation
   - Created separate API endpoint control with `autoTemplate=true` query parameter
   - Modified navigation functions (`handleNextWeek`, `handlePreviousWeek`) to check for empty weeks
@@ -127,7 +128,8 @@ The application uses optimistic updates for habit completions and implements pro
   - Template copying only occurs during explicit week navigation, not when interacting with individual habits
   - Added backend methods: `getHabitsForWeekWithAutoTemplate()`, `findMostRecentWeekWithHabits()`
   - Frontend includes intelligent cache invalidation to immediately show copied habits
-  - Prevents over-aggressive copying that was triggered by individual habit cell interactions
+  - Fixed race condition that caused multiple habits to be marked complete when clicking single habits
+  - Individual habit completion now works correctly without triggering bulk habit creation
 
 - **August 9, 2025**: Fixed progress chart data consistency issues
   - Resolved chart displaying incorrect percentages (72%, 50%) while main stats showed correct 69%
