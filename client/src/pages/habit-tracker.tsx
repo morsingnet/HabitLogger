@@ -2238,6 +2238,23 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
               </Button>
             </div>
             
+            {/* Debug info */}
+            {habitsLoading && (
+              <div className="text-sm text-slate-500 mb-3">Loading habits...</div>
+            )}
+            
+            {!habitsLoading && habits.length === 0 && (
+              <div className="text-sm text-slate-500 mb-3">
+                No habits found. Pod: {selectedPodId || 'None'}, Member: {selectedMemberId || 'None'}, Week: {weekRange?.start || 'None'}
+              </div>
+            )}
+            
+            {!habitsLoading && habits.length > 0 && (
+              <div className="text-sm text-slate-500 mb-3">
+                Found {habits.length} habits
+              </div>
+            )}
+            
             {/* Mobile Week Header */}
             <div className="md:hidden mb-4 text-center bg-slate-50 p-3 rounded-lg">
               <h4 className="text-lg font-semibold text-slate-800 mb-1">
