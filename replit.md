@@ -119,6 +119,16 @@ The application uses optimistic updates for habit completions and implements pro
 
 ## Recent Changes
 
+- **August 11, 2025**: Implemented controlled automatic habit template copying
+  - Added intelligent habit template copying that only triggers during week navigation
+  - Created separate API endpoint control with `autoTemplate=true` query parameter
+  - Modified navigation functions (`handleNextWeek`, `handlePreviousWeek`) to check for empty weeks
+  - When navigating to a week with no habits, system automatically copies from most recent week with habits
+  - Template copying only occurs during explicit week navigation, not when interacting with individual habits
+  - Added backend methods: `getHabitsForWeekWithAutoTemplate()`, `findMostRecentWeekWithHabits()`
+  - Frontend includes intelligent cache invalidation to immediately show copied habits
+  - Prevents over-aggressive copying that was triggered by individual habit cell interactions
+
 - **August 9, 2025**: Fixed progress chart data consistency issues
   - Resolved chart displaying incorrect percentages (72%, 50%) while main stats showed correct 69%
   - Implemented chart data override system to use main weekly progress calculations for current week

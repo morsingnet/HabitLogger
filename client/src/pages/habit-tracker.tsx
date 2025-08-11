@@ -1405,16 +1405,61 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
     },
   });
 
+  // Function to check if a week has habits and copy from recent week if needed
+  const checkAndCopyHabitsForWeek = async (weekStartDate: string) => {
+    if (!selectedPodId || !selectedMemberId) return;
+    
+    try {
+      // First check if this week already has habits
+      const response = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/habits?weekStartDate=${weekStartDate}`, {
+        credentials: 'include'
+      });
+      
+      if (response.ok) {
+        const existingHabits = await response.json();
+        
+        // If no habits exist for this week, try auto-copying
+        if (existingHabits.length === 0) {
+          console.log(`📋 No habits found for ${weekStartDate}, attempting auto-copy...`);
+          
+          // Call the auto-template endpoint
+          const autoCopyResponse = await fetch(`/api/pods/${selectedPodId}/members/${selectedMemberId}/habits?weekStartDate=${weekStartDate}&autoTemplate=true`, {
+            credentials: 'include'
+          });
+          
+          if (autoCopyResponse.ok) {
+            const copiedHabits = await autoCopyResponse.json();
+            if (copiedHabits.length > 0) {
+              console.log(`✅ Auto-copied ${copiedHabits.length} habits to ${weekStartDate}`);
+              // Refresh the habits query to show the new habits
+              queryClient.invalidateQueries({ queryKey: ["/api/pods", selectedPodId, "members", selectedMemberId, "habits", weekStartDate] });
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error('Error during habit auto-copy:', error);
+    }
+  };
+
   const handlePreviousWeek = () => {
     const newDate = new Date(currentDate);
     newDate.setDate(newDate.getDate() - 7);
     setCurrentDate(newDate);
+    
+    // Check and copy habits for the new week
+    const newWeekStart = getWeekStart(newDate);
+    setTimeout(() => checkAndCopyHabitsForWeek(newWeekStart), 100);
   };
 
   const handleNextWeek = () => {
     const newDate = new Date(currentDate);
     newDate.setDate(newDate.getDate() + 7);
     setCurrentDate(newDate);
+    
+    // Check and copy habits for the new week
+    const newWeekStart = getWeekStart(newDate);
+    setTimeout(() => checkAndCopyHabitsForWeek(newWeekStart), 100);
   };
 
   const handleHabitNameChange = useCallback((habitId: number, name: string) => {
