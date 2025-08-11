@@ -2246,6 +2246,10 @@ This data is ready for analysis by ChatGPT to provide insights on habit patterns
             {!habitsLoading && habits.length === 0 && (
               <div className="text-sm text-slate-500 mb-3">
                 No habits found. Pod: {selectedPodId || 'None'}, Member: {selectedMemberId || 'None'}, Week: {weekRange?.start || 'None'}
+                <br />
+                Query enabled: {String(isAuthenticated && !!selectedPodId && !!selectedMemberId && !!weekRange?.start)}
+                <br />
+                Auth: {String(isAuthenticated)}, PodId: {String(!!selectedPodId)}, MemberId: {String(!!selectedMemberId)}, WeekStart: {String(!!weekRange?.start)}
               </div>
             )}
             
