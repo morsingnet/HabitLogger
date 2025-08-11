@@ -62,3 +62,8 @@ export function getShortDayName(date: Date): string {
 export function getDateNumber(date: Date): string {
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
+
+export function getWeekStart(date: Date): string {
+  const weekDates = getWeekDates(date);
+  return formatDate(weekDates[0]);
+}

@@ -31,7 +31,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { formatDate, getWeekDates, getWeekRange, formatWeekTitle, getDayName, getShortDayName, getDateNumber } from "@/lib/utils";
+import { formatDate, getWeekDates, getWeekRange, formatWeekTitle, getDayName, getShortDayName, getDateNumber, getWeekStart } from "@/lib/utils";
 import type { Habit, HabitCompletion, DailyNotes, User, UpdateHabit, Pod, PodMember, QuarterlyGoals, YearlyGoals, PodTimerSession, WeeklyAttendance, WeeklyNotes } from "@shared/schema";
 
 function getQuarterFromDate(date: Date): string {
