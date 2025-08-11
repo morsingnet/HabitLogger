@@ -56,6 +56,8 @@ export interface IStorage {
   
   // Habit operations
   getHabitsForWeek(podMemberId: string, weekStartDate: string): Promise<(Habit & { weeklyHabitId: number; order: number })[]>;
+  getHabitsForWeekWithAutoTemplate(podMemberId: string, weekStartDate: string): Promise<(Habit & { weeklyHabitId: number; order: number })[]>;
+  findMostRecentWeekWithHabits(podMemberId: string, beforeWeek: string): Promise<string | null>;
   createHabitForWeek(habit: InsertHabit, weekStartDate: string): Promise<Habit>;
   updateHabit(id: number, updates: UpdateHabit): Promise<Habit | undefined>;
   deleteHabitFromWeek(habitId: number, podMemberId: string, weekStartDate: string): Promise<boolean>;
@@ -318,6 +320,47 @@ export class DatabaseStorage implements IStorage {
       .returning();
     
     return result;
+  }
+
+  async findMostRecentWeekWithHabits(podMemberId: string, beforeWeek: string): Promise<string | null> {
+    const result = await db
+      .select({ weekStartDate: weeklyHabits.weekStartDate })
+      .from(weeklyHabits)
+      .where(
+        and(
+          eq(weeklyHabits.podMemberId, podMemberId),
+          sql`${weeklyHabits.weekStartDate} < ${beforeWeek}`
+        )
+      )
+      .orderBy(desc(weeklyHabits.weekStartDate))
+      .limit(1);
+    
+    return result.length > 0 ? result[0].weekStartDate : null;
+  }
+
+  async getHabitsForWeekWithAutoTemplate(podMemberId: string, weekStartDate: string): Promise<(Habit & { weeklyHabitId: number; order: number })[]> {
+    // First try to get habits for the requested week
+    const existingHabits = await this.getHabitsForWeek(podMemberId, weekStartDate);
+    
+    if (existingHabits.length > 0) {
+      return existingHabits;
+    }
+    
+    // No habits found for this week, so try to copy from the most recent week with habits
+    const mostRecentWeek = await this.findMostRecentWeekWithHabits(podMemberId, weekStartDate);
+    
+    if (mostRecentWeek) {
+      console.log(`📋 Auto-copying habit template from ${mostRecentWeek} to ${weekStartDate} for member ${podMemberId}`);
+      
+      // Copy habits from the most recent week to current week
+      await this.copyHabitsToWeek(podMemberId, mostRecentWeek, weekStartDate);
+      
+      // Now get the newly created habits
+      return await this.getHabitsForWeek(podMemberId, weekStartDate);
+    }
+    
+    // No previous habits found, return empty array
+    return [];
   }
 
   // Habit completion operations

@@ -71,8 +71,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "weekStartDate is required" });
       }
       
-      // Get habits for the specified pod member and week
-      const habits = await storage.getHabitsForWeek(memberId, weekStartDate as string);
+      // Get habits for the specified pod member and week (with automatic template copying)
+      const habits = await storage.getHabitsForWeekWithAutoTemplate(memberId, weekStartDate as string);
       
       res.json(habits);
     } catch (error) {
